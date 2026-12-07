@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notebook with a pink spine, a safety pin and a tick: the punk journal. 108dp canvas, art inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- sticker shadow -->
+    <path android:fillColor="#FF2E93" android:pathData="M39,33h34a4,4 0,0 1,4 4v38a4,4 0,0 1,-4 4h-34z" />
+    <!-- cover -->
+    <path android:fillColor="#B54CFF" android:pathData="M35,29h34a4,4 0,0 1,4 4v38a4,4 0,0 1,-4 4h-34z" />
+    <!-- spine -->
+    <path android:fillColor="#FF2E93" android:pathData="M35,29h7v46h-7z" />
+    <!-- label -->
+    <path android:fillColor="#F4EAFF" android:pathData="M47,37h20v8h-20z" />
+    <!-- tick -->
+    <path android:strokeColor="#F4EAFF" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="#00000000" android:pathData="M49,58l5,5l10,-11" />
+</vector>

@@ -1,0 +1,10 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Window background matches the default theme so launch has no white flash.
+         Force-dark is off: the app draws its own light and dark themes. -->
+    <style name="Theme.MyJournal" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/punk_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+    </style>
+</resources>

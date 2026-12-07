@@ -1,0 +1,381 @@
+package app.myjournal.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.myjournal.JournalViewModel
+import app.myjournal.data.DayEntry
+import app.myjournal.data.Defaults
+import app.myjournal.data.Habit
+import app.myjournal.data.Logic
+import app.myjournal.data.key
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+
+private val dayFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
+private val habitInk = Color(0xFF1F2937)
+
+@Composable
+fun TodayScreen(vm: JournalViewModel, wide: Boolean) {
+    if (wide) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            DateHeader(vm)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1.15f)) { HabitsCard(vm) }
+                Column(Modifier.weight(1f)) { DayCard(vm) }
+            }
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            DateHeader(vm)
+            HabitsCard(vm)
+            DayCard(vm)
+        }
+    }
+}
+
+@Composable
+private fun DateHeader(vm: JournalViewModel) {
+    val t = LocalJournalTheme.current
+    var drag by remember { mutableStateOf(0f) }
+    JCard(
+        Modifier.pointerInput(Unit) {
+            // Swipe the date card left or right to change day.
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    if (abs(drag) > 80f) vm.shiftDay(if (drag < 0) 1 else -1)
+                    drag = 0f
+                },
+                onDragCancel = { drag = 0f },
+            ) { _, dx -> drag += dx }
+        }
+    ) {
+        SpacedRow {
+            JButton("‹", description = "Previous day", textSize = 24.sp) { vm.shiftDay(-1) }
+            AnimatedContent(
+                targetState = vm.viewed,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(tween(260)) { it / 2 * dir } + fadeIn(tween(260)))
+                        .togetherWith(slideOutHorizontally(tween(200)) { -it / 2 * dir } + fadeOut(tween(160)))
+                },
+                label = "date",
+            ) { day ->
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        day.format(dayFormat),
+                        color = t.text, fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                        fontFamily = t.headingFont, textAlign = TextAlign.Center,
+                    )
+                    when {
+                        day == vm.today -> Muted("Today")
+                        else -> Text(
+                            "Back to today",
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(role = Role.Button) { vm.goToToday() }
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            color = t.accent, fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
+            JButton("›", description = "Next day", textSize = 24.sp) { vm.shiftDay(1) }
+        }
+    }
+}
+
+@Composable
+private fun HabitsCard(vm: JournalViewModel) {
+    val t = LocalJournalTheme.current
+    val j = vm.journal
+    val p = Logic.todayProgress(j, vm.viewed)
+
+    // Fire confetti when the user's own tap completes the day.
+    var burst by remember { mutableIntStateOf(0) }
+    var lastKey by remember { mutableStateOf(vm.viewed.key() to p.percent) }
+    LaunchedEffect(vm.viewed, p.percent) {
+        val (k, prev) = lastKey
+        if (k == vm.viewed.key() && prev < 100 && p.percent == 100 && p.total > 0) burst++
+        lastKey = vm.viewed.key() to p.percent
+    }
+
+    Box {
+        JCard {
+            SpacedRow {
+                Heading("Habits", Modifier.weight(1f))
+                AnimatedContent(p, label = "count", transitionSpec = {
+                    (fadeIn() + scaleIn(initialScale = 0.7f)).togetherWith(fadeOut())
+                }) { Muted("${it.done}/${it.total} · ${it.percent}%") }
+                JButton(if (vm.editing) "Done" else "✎ Edit", filled = vm.editing) { vm.toggleEdit() }
+            }
+            Spacer(Modifier.height(8.dp))
+            ProgressBar(p.fraction)
+            Spacer(Modifier.height(10.dp))
+            AnimatedContent(
+                vm.editing,
+                transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(150))).using(SizeTransform(clip = false)) },
+                label = "habitsEdit",
+            ) { editing ->
+                if (editing) HabitEditor(vm) else HabitList(vm)
+            }
+        }
+        ConfettiBurst(burst, Modifier.matchParentSize())
+    }
+}
+
+@Composable
+private fun HabitList(vm: JournalViewModel) {
+    val j = vm.journal
+    val entry = j.days[vm.viewed.key()] ?: DayEntry()
+    val active = Logic.active(j)
+    Column {
+        if (active.isEmpty()) Muted("No active habits. Tap Edit to add or resume some.")
+        Defaults.categories.forEach { cat ->
+            val hs = active.filter { it.category == cat.key }
+            if (hs.isEmpty()) return@forEach
+            Muted(cat.label, Modifier.padding(top = 8.dp, bottom = 4.dp))
+            hs.forEach { h ->
+                key(h.id) {
+                    HabitRow(h, Color(cat.color), h.id in entry.habits, Logic.weekCount(j, h.id, vm.viewed)) {
+                        vm.toggleHabit(h.id)
+                    }
+                }
+            }
+        }
+        val paused = j.habits.count { it.paused }
+        if (paused > 0) Muted("⏸ $paused paused (resume in Edit)", Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun HabitRow(h: Habit, color: Color, done: Boolean, weekCount: Int, onToggle: () -> Unit) {
+    val t = LocalJournalTheme.current
+    val alpha by animateFloatAsState(if (done) 1f else 0.55f, tween(220), label = "alpha")
+    val checkScale by animateFloatAsState(
+        if (done) 1f else 0f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMedium), label = "check",
+    )
+    // A short "punch" each time the row flips.
+    var punch by remember { mutableStateOf(false) }
+    val rowScale by animateFloatAsState(if (punch) 0.96f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "punch",
+        finishedListener = { punch = false })
+    val shape = RoundedCornerShape(t.radius.coerceAtLeast(8.dp))
+    val weekly = h.target < 7
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .graphicsLayer { scaleX = rowScale; scaleY = rowScale; this.alpha = alpha }
+            .clip(shape)
+            .background(color)
+            .border(if (done) 2.dp else 1.dp, if (done) habitInk.copy(alpha = 0.6f) else Color.Transparent, shape)
+            .toggleable(done, role = Role.Checkbox) { punch = true; onToggle() }
+            .semantics {
+                stateDescription = if (done) "done" else "not done"
+                if (weekly) contentDescription = "${h.title}, $weekCount of ${h.target} this week"
+            }
+            .defaultMinSize(minHeight = 46.dp)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .size(22.dp)
+                .border(2.dp, habitInk, RoundedCornerShape(if (t.radius < 6.dp) 3.dp else 6.dp))
+                .background(if (done) Color.White.copy(alpha = 0.55f) else Color.Transparent, RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "✓", color = habitInk, fontWeight = FontWeight.Black, fontSize = 15.sp,
+                modifier = Modifier.graphicsLayer { scaleX = checkScale; scaleY = checkScale; rotationZ = (1 - checkScale) * -40f },
+            )
+        }
+        Text(h.title, Modifier.weight(1f), color = habitInk, fontSize = 15.sp)
+        if (weekly) {
+            val met = weekCount >= h.target
+            Text("$weekCount/${h.target} this week" + if (met) " ✓" else "", color = habitInk, fontSize = 12.sp,
+                fontWeight = if (met) FontWeight.Bold else FontWeight.Normal)
+        }
+    }
+}
+
+private val frequencies = listOf(7, 6, 5, 4, 3, 2, 1)
+private fun freqLabel(n: Int) = if (n == 7) "daily" else "$n×/week"
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HabitEditor(vm: JournalViewModel) {
+    val t = LocalJournalTheme.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Muted("Rename, move or remove habits. Tap ✕ then “Sure?” to delete.")
+        vm.journal.habits.forEach { h ->
+            key(h.id) {
+                Column(
+                    Modifier
+                        .graphicsLayer { alpha = if (h.paused) 0.55f else 1f }
+                        .border(1.dp, t.border, RoundedCornerShape(t.radius.coerceAtLeast(8.dp)))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SpacedRow {
+                        Box(Modifier.size(12.dp).background(Color(Defaults.category(h.category).color), RoundedCornerShape(3.dp)))
+                        JTextField(h.title, { vm.renameHabit(h.id, it) }, Modifier.weight(1f), placeholder = "Habit name")
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Picker(Defaults.category(h.category), Defaults.categories, { it.label }, description = "Category") {
+                            vm.setHabitCategory(h.id, it.key)
+                        }
+                        Picker(h.target, frequencies, ::freqLabel, description = "Frequency") { vm.setHabitWeekly(h.id, it) }
+                        JButton(if (h.paused) "▶ Resume" else "⏸ Pause") { vm.togglePause(h.id) }
+                        DeleteButton(vm, h.id) { vm.deleteHabit(h.id) }
+                    }
+                }
+            }
+        }
+        NewHabitRow(vm)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NewHabitRow(vm: JournalViewModel) {
+    var name by remember { mutableStateOf("") }
+    var cat by remember { mutableStateOf(Defaults.categories[0]) }
+    var freq by remember { mutableIntStateOf(7) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        JTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = "New habit…")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Picker(cat, Defaults.categories, { it.label }, description = "New habit category") { cat = it }
+            Picker(freq, frequencies, ::freqLabel, description = "New habit frequency") { freq = it }
+            JButton("Add", filled = true) {
+                if (name.isNotBlank()) { vm.addHabit(name, cat.key, freq); name = "" }
+            }
+        }
+    }
+}
+
+/** ✕ then "Sure?" — the app never uses blocking dialogs, like the web version. */
+@Composable
+fun DeleteButton(vm: JournalViewModel, id: String, onDelete: () -> Unit) {
+    AnimatedContent(vm.armed == id, label = "del", transitionSpec = {
+        (fadeIn() + scaleIn(initialScale = 0.6f)).togetherWith(fadeOut())
+    }) { armed ->
+        if (armed) JButton("Sure?", filled = true, description = "Confirm delete", onClick = onDelete)
+        else JButton("✕", description = "Delete") { vm.armDelete(id) }
+    }
+}
+
+@Composable
+private fun DayCard(vm: JournalViewModel) {
+    val t = LocalJournalTheme.current
+    val e = vm.journal.days[vm.viewed.key()] ?: DayEntry()
+    JCard {
+        Heading("How was today?")
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Defaults.moods.forEachIndexed { i, m ->
+                val selected = e.mood == i + 1
+                val scale by animateFloatAsState(
+                    if (selected) 1.3f else 1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMediumLow), label = "mood",
+                )
+                val rot by animateFloatAsState(if (selected) -8f else 0f, spring(Spring.DampingRatioHighBouncy), label = "moodRot")
+                Box(
+                    Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(t.radius.coerceAtLeast(10.dp)))
+                        .border(2.dp, if (selected) t.accent else Color.Transparent, RoundedCornerShape(t.radius.coerceAtLeast(10.dp)))
+                        .background(if (selected) t.accent.copy(alpha = 0.15f) else Color.Transparent)
+                        .toggleable(selected, role = Role.RadioButton) { vm.setMood(i + 1) }
+                        .semantics { contentDescription = "Mood ${i + 1} of 5" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        m, fontSize = 24.sp,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = scale; scaleY = scale; rotationZ = rot
+                            alpha = if (selected || e.mood == 0) 1f else 0.5f
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        SpacedRow {
+            Text("Weight (kg)", color = t.text)
+            JTextField(
+                e.weight,
+                { v ->
+                    // Digits and one decimal point, stored as a string like the web version.
+                    val clean = v.replace(',', '.').filter { it.isDigit() || it == '.' }
+                    if (clean.count { it == '.' } <= 1 && clean.length <= 6) vm.setWeight(clean)
+                },
+                Modifier.width(120.dp),
+                placeholder = "e.g. 68.5",
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+            Muted("goal ${Defaults.WEIGHT_GOAL.toInt()}")
+        }
+        Spacer(Modifier.height(12.dp))
+        JTextField(
+            e.note, vm::setNote, Modifier.fillMaxWidth(),
+            placeholder = "A few lines about your day: wins, struggles, what you’re grateful for…",
+            singleLine = false, minLines = 6, label = "Journal",
+        )
+    }
+}

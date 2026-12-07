@@ -1,0 +1,219 @@
+package app.myjournal.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The whole journal, in the same shape as the web version's `gj` object so an
+ * export from either one can be imported into the other:
+ *
+ * ```
+ * { d: { "YYYY-MM-DD": { h: [habitId], n: "note", m: 0-5, w: "68.5" } },
+ *   g: { "YYYY-MM:goalId": n, "YYYY:goalId": n },
+ *   H: [ { id, c, t, w?, p? } ],
+ *   G: [ [ id, label, target, "m"|"y", step ] ] }
+ * ```
+ */
+data class Journal(
+    val days: Map<String, DayEntry> = emptyMap(),
+    val counters: Map<String, Long> = emptyMap(),
+    val habits: List<Habit> = Defaults.habits,
+    val goals: List<Goal> = Defaults.goals,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("d", JSONObject().also { o -> days.forEach { (k, v) -> o.put(k, v.toJson()) } })
+        put("g", JSONObject().also { o -> counters.forEach { (k, v) -> o.put(k, v) } })
+        put("H", JSONArray().also { a -> habits.forEach { a.put(it.toJson()) } })
+        put("G", JSONArray().also { a -> goals.forEach { a.put(it.toJson()) } })
+    }
+
+    companion object {
+        /**
+         * Parses a `gj` object. Missing `H` or `G` are filled from the defaults,
+         * like the web version does on load. Throws [IllegalArgumentException]
+         * with a readable message when the shape is wrong, so import can say why.
+         */
+        fun fromJson(o: JSONObject): Journal {
+            val d = LinkedHashMap<String, DayEntry>()
+            o.optJSONObject("d")?.let { dj ->
+                for (k in dj.keys()) {
+                    require(DATE.matches(k)) { "Day key \"$k\" is not a YYYY-MM-DD date" }
+                    val e = dj.optJSONObject(k) ?: throw IllegalArgumentException("Day $k is not an object")
+                    d[k] = DayEntry.fromJson(e)
+                }
+            } ?: require(!o.has("d") || o.isNull("d")) { "\"d\" must be an object" }
+
+            val g = LinkedHashMap<String, Long>()
+            o.optJSONObject("g")?.let { gj ->
+                for (k in gj.keys()) {
+                    val v = gj.opt(k)
+                    require(v is Number) { "Goal counter \"$k\" is not a number" }
+                    g[k] = v.toLong()
+                }
+            }
+
+            val habits = if (o.has("H") && !o.isNull("H")) {
+                val a = o.optJSONArray("H") ?: throw IllegalArgumentException("\"H\" must be a list of habits")
+                (0 until a.length()).map { i ->
+                    Habit.fromJson(a.optJSONObject(i) ?: throw IllegalArgumentException("Habit #${i + 1} is not an object"))
+                }
+            } else Defaults.habits
+
+            val goals = if (o.has("G") && !o.isNull("G")) {
+                val a = o.optJSONArray("G") ?: throw IllegalArgumentException("\"G\" must be a list of goals")
+                (0 until a.length()).map { i ->
+                    Goal.fromJson(a.optJSONArray(i) ?: throw IllegalArgumentException("Goal #${i + 1} is not a list"))
+                }
+            } else Defaults.goals
+
+            return Journal(d, g, habits, goals)
+        }
+
+        fun parse(text: String): Journal {
+            val o = try {
+                JSONObject(text)
+            } catch (e: Exception) {
+                throw IllegalArgumentException("That file isn't journal data (not a JSON object).")
+            }
+            require(o.has("d") || o.has("H") || o.has("G") || o.has("g")) {
+                "That JSON doesn't look like journal data (no d, g, H or G)."
+            }
+            return fromJson(o)
+        }
+
+        private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
+    }
+}
+
+data class DayEntry(
+    val habits: List<String> = emptyList(),
+    val note: String = "",
+    val mood: Int = 0,
+    val weight: String = "",
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("h", JSONArray(habits))
+        put("n", note)
+        put("m", mood)
+        put("w", weight)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): DayEntry {
+            val h = o.optJSONArray("h")
+            val ids = if (h == null) emptyList() else (0 until h.length()).map { h.get(it).toString() }
+            // Weight may arrive as a number from hand-edited files; the web app stores a string.
+            val w = when (val raw = o.opt("w")) {
+                null, JSONObject.NULL -> ""
+                is String -> raw
+                else -> raw.toString()
+            }
+            return DayEntry(ids, o.optString("n", ""), o.optInt("m", 0).coerceIn(0, 5), w)
+        }
+    }
+}
+
+data class Habit(
+    val id: String,
+    val category: String,
+    val title: String,
+    /** Weekly target, 1..7. Null means daily (7), as in the web data. */
+    val weekly: Int? = null,
+    val paused: Boolean = false,
+) {
+    val target: Int get() = weekly ?: 7
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("c", category)
+        put("t", title)
+        weekly?.let { put("w", it) }
+        if (paused) put("p", true)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): Habit {
+            val id = o.optString("id").ifEmpty { throw IllegalArgumentException("A habit has no id") }
+            val w = if (o.has("w") && !o.isNull("w")) o.optInt("w", 7).coerceIn(1, 7) else null
+            return Habit(id, o.optString("c", "personal"), o.optString("t", ""), w, o.optBoolean("p", false))
+        }
+    }
+}
+
+data class Goal(
+    val id: String,
+    val label: String,
+    val target: Long,
+    /** "m" monthly or "y" yearly. */
+    val period: String,
+    val step: Long,
+) {
+    val monthly: Boolean get() = period == "m"
+
+    fun toJson(): JSONArray = JSONArray().apply {
+        put(id); put(label); put(target); put(period); put(step)
+    }
+
+    companion object {
+        fun stepFor(target: Long): Long = if (target >= 100) Math.round(target / 10.0) else 1
+
+        fun fromJson(a: JSONArray): Goal {
+            require(a.length() >= 4) { "A goal needs id, label, target and period" }
+            val target = (a.opt(2) as? Number)?.toLong()?.coerceAtLeast(1)
+                ?: throw IllegalArgumentException("Goal \"${a.optString(1)}\" has no numeric target")
+            val period = a.optString(3)
+            require(period == "m" || period == "y") { "Goal \"${a.optString(1)}\" period must be m or y" }
+            val step = (a.opt(4) as? Number)?.toLong()?.takeIf { it > 0 } ?: stepFor(target)
+            return Goal(a.optString(0), a.optString(1), target, period, step)
+        }
+    }
+}
+
+data class Category(val key: String, val label: String, val color: Long)
+
+object Defaults {
+    val categories = listOf(
+        Category("health", "Health", 0xFF9FCDEA),
+        Category("career", "Career", 0xFFF0B6BD),
+        Category("fin", "Finance", 0xFFBFE0A8),
+        Category("social", "Social", 0xFFCFC3F2),
+        Category("personal", "Personal", 0xFFE6CFA8),
+        Category("env", "Environment", 0xFFE3B3EE),
+        Category("hobby", "Hobbies", 0xFFF6DC7C),
+    )
+
+    fun category(key: String): Category = categories.firstOrNull { it.key == key } ?: categories[4]
+
+    val habits = listOf(
+        Habit("cal", "health", "Tracked calories"),
+        Habit("ex", "health", "Exercise (run / ride / workout)"),
+        Habit("cnt", "career", "Content, CPD or seminar work"),
+        Habit("trk", "fin", "Tracked spending"),
+        Habit("ns", "fin", "No-spend day"),
+        Habit("soc", "social", "Connected with family or friends"),
+        Habit("rd", "personal", "Read"),
+        Habit("sk", "personal", "Skin routine"),
+        Habit("tidy", "env", "Cleaning schedule / tidy"),
+        Habit("pl", "env", "Plants & gardening"),
+        Habit("hob", "hobby", "Hobby time (MTB, moto, art)"),
+    )
+
+    val goals = listOf(
+        Goal("reel", "Reels", 2, "m", 1),
+        Goal("web", "Webinars", 2, "m", 1),
+        Goal("pod", "Podcast episodes", 4, "m", 1),
+        Goal("own", "Owner questions post", 1, "m", 1),
+        Goal("pole", "Pole work post", 1, "m", 1),
+        Goal("sav", "Saved (target 10K)", 10000, "m", 1000),
+        Goal("bk", "Books read", 6, "y", 1),
+        Goal("xc", "XC races", 6, "y", 1),
+        Goal("end", "Enduros", 3, "y", 1),
+        Goal("car", "Car prints made", 5, "y", 1),
+        Goal("trail", "3 day trail ride", 1, "y", 1),
+        Goal("sem", "Polework seminar", 1, "y", 1),
+        Goal("meet", "Yearly meetups", 1, "y", 1),
+    )
+
+    val moods = listOf("😞", "😕", "😐", "🙂", "😄")
+    const val WEIGHT_GOAL = 60.0
+}
