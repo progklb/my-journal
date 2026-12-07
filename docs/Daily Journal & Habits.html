@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily Journal & Habits</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#faf8f4;--card:#fff;--tx:#2a2f36;--mu:#6b7280;--bd:#e5e1d8;--ac:#6d5bd0}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1d22;--card:#25282f;--tx:#eceae4;--mu:#9aa0aa;--bd:#363a43;--ac:#a99bf5}}
+:root[data-theme="dark"]{--bg:#1b1d22;--card:#25282f;--tx:#eceae4;--mu:#9aa0aa;--bd:#363a43;--ac:#a99bf5}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 12px}
+h2{font-size:15px;margin:0 0 8px}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+.tabs button,.btn{border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer}
+.tabs button{flex:1}.tabs .on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sp{flex:1}
+.mu{color:var(--mu);font-size:13px}
+.bar{height:8px;background:var(--bd);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac)}
+.hab{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;margin-bottom:6px;cursor:pointer;border:1px solid transparent;color:#1f2937}
+.hab.done{border-color:rgba(0,0,0,.25)}.hab:not(.done){opacity:.55}
+.ck{width:20px;height:20px;border-radius:6px;border:2px solid #1f2937;display:grid;place-items:center;font-size:13px;flex:none}
+.moods button{font-size:22px;background:none;border:2px solid transparent;border-radius:10px;cursor:pointer;padding:2px 6px;opacity:.5}
+.moods .on{opacity:1;border-color:var(--ac)}
+textarea,input[type=text],input[type=number],input[type=date],select{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:9px;font:inherit}
+input[type=number]{width:110px}input[type=date]{width:auto}select{width:auto}
+textarea{min-height:120px;resize:vertical}
+.scroll{overflow-x:auto}
+table{border-collapse:separate;border-spacing:3px;font-size:12px}
+td.c{width:18px;height:18px;border-radius:4px;background:var(--bd)}
+td.n{white-space:nowrap;padding-right:8px;font-size:13px}
+th{font-weight:400;color:var(--mu);font-size:10px}
+.stat{display:flex;gap:10px;margin-bottom:12px}.stat div{flex:1;text-align:center}.stat b{font-size:22px;display:block}
+.ctr{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.ctr button{width:32px;height:32px;border-radius:50%;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:18px;cursor:pointer}
+</style></head><body><main>
+<h1>📓 My Journal & Habits</h1>
+<div class="tabs" id="tabs"></div>
+<div id="v"></div>
+<p class="mu">Your entries are saved in this browser on this device only.</p>
+</main>
+<script>
+const CAT={health:['Health','#9fcdea'],career:['Career','#f0b6bd'],fin:['Finance','#bfe0a8'],social:['Social','#cfc3f2'],personal:['Personal','#e6cfa8'],env:['Environment','#e3b3ee'],hobby:['Hobbies','#f6dc7c']};
+const H0=[
+{id:'cal',c:'health',t:'Tracked calories'},{id:'ex',c:'health',t:'Exercise (run / ride / workout)'},
+{id:'cnt',c:'career',t:'Content, CPD or seminar work'},
+{id:'trk',c:'fin',t:'Tracked spending'},{id:'ns',c:'fin',t:'No-spend day'},
+{id:'soc',c:'social',t:'Connected with family or friends'},
+{id:'rd',c:'personal',t:'Read'},{id:'sk',c:'personal',t:'Skin routine'},
+{id:'tidy',c:'env',t:'Cleaning schedule / tidy'},{id:'pl',c:'env',t:'Plants & gardening'},
+{id:'hob',c:'hobby',t:'Hobby time (MTB, moto, art)'}];
+const G0=[ // [id,label,target,period,step]
+['reel','Reels',2,'m',1],['web','Webinars',2,'m',1],['pod','Podcast episodes',4,'m',1],['own','Owner questions post',1,'m',1],['pole','Pole work post',1,'m',1],['sav','Saved (target 10K)',10000,'m',1000],
+['bk','Books read',6,'y',1],['xc','XC races',6,'y',1],['end','Enduros',3,'y',1],['car','Car prints made',5,'y',1],['trail','3 day trail ride',1,'y',1],['sem','Polework seminar',1,'y',1],['meet','Yearly meetups',1,'y',1]];
+const MOODS=['😞','😕','😐','🙂','😄'];
+let S={d:{},g:{}};
+try{S=JSON.parse(localStorage.getItem('gj')||'')||S}catch(e){}
+S.H=S.H||H0.map(x=>({...x}));S.G=S.G||G0.map(x=>[...x]);const H=S.H,G=S.G;
+function save(){try{localStorage.setItem('gj',JSON.stringify(S))}catch(e){}}
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const parse=s=>{const[a,b,c]=s.split('-');return new Date(+a,b-1,+c)};
+const add=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
+const today=iso(new Date());
+let tab='today',cur=today,range=7,ed=0,arm='';
+const E=k=>S.d[k]||(S.d[k]={h:[],n:'',m:0,w:''});
+const done=(k,id)=>(S.d[k]?.h||[]).includes(id);
+function tabs(){document.getElementById('tabs').innerHTML=[['today','Today'],['goals','Goals'],['trends','Trends']].map(([k,t])=>`<button class="${tab==k?'on':''}" onclick="tab='${k}';ed=0;arm='';draw()">${t}</button>`).join('')}
+function draw(){tabs();document.getElementById('v').innerHTML=tab=='today'?vToday():tab=='trends'?vTrends():vGoals();if(tab=='today')bind()}
+function vToday(){
+const e=S.d[cur]||{h:[],n:'',m:0,w:''};const A=act(),n=e.h.filter(i=>A.some(x=>x.id==i)).length,p=A.length?Math.round(n/A.length*100):0;
+const lbl=parse(cur).toLocaleDateString('en-ZA',{weekday:'long',day:'numeric',month:'long'});
+let h=`<div class="card"><div class="row"><button class="btn" onclick="cur=add(cur,-1);draw()">‹</button><div class="sp" style="text-align:center"><b>${lbl}</b>${cur==today?'<div class="mu">Today</div>':''}</div><button class="btn" onclick="cur=add(cur,1);draw()">›</button></div></div>
+<div class="card"><div class="row"><h2 class="sp">Habits</h2><span class="mu">${n}/${A.length} · ${p}%</span><button class="btn" onclick="ed=!ed;arm='';draw()">${ed?'Done':'✎ Edit'}</button></div><div class="bar" style="margin-bottom:10px"><i style="width:${p}%"></i></div>`;
+h+=ed?edHabits():habList(e);
+h+=`</div><div class="card"><h2>How was today?</h2><div class="moods">${MOODS.map((m,i)=>`<button class="${e.m==i+1?'on':''}" onclick="setM(${i+1})">${m}</button>`).join('')}</div>
+<div class="row" style="margin:10px 0"><span>Weight (kg)</span><input type="number" step="0.1" id="w" value="${e.w}" placeholder="e.g. 68.5"><span class="mu">goal 60</span></div>
+<textarea id="n" placeholder="A few lines about your day: wins, struggles, what you’re grateful for…"></textarea></div>`;return h}
+function bind(){const t=document.getElementById('n');t.value=(S.d[cur]||{}).n||'';
+t.oninput=()=>{E(cur).n=t.value;save()};const w=document.getElementById('w');w.oninput=()=>{E(cur).w=w.value;save()}}
+function habList(e){let h='';for(const k in CAT){const hs=act().filter(x=>x.c==k);if(!hs.length)continue;h+=`<div class="mu" style="margin:8px 0 4px">${CAT[k][0]}</div>`;for(const x of hs){const d=e.h.includes(x.id);h+=`<div class="hab ${d?'done':''}" style="background:${CAT[k][1]}" onclick="tg('${x.id}')"><span class="ck">${d?'✓':''}</span><span class="sp">${esc(x.t)}</span>${wk(x)<7?`<small>${wkCount(x.id,cur)}/${wk(x)} this week${wkCount(x.id,cur)>=wk(x)?' ✓':''}</small>`:''}</div>`}}const ps=H.filter(x=>x.p).length;return (h||'<p class="mu">No active habits. Tap Edit to add or resume some.</p>')+(ps?`<p class="mu">⏸ ${ps} paused (resume in Edit)</p>`:'')}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const catOpts=c=>Object.keys(CAT).map(k=>`<option value="${k}" ${k==c?'selected':''}>${CAT[k][0]}</option>`).join('');
+const delBtn=(id,fn)=>arm==id?`<button class="btn" onclick="${fn}('${id}')">Sure?</button>`:`<button class="btn" onclick="arm='${id}';draw()">✕</button>`;
+function edHabits(){
+return `<p class="mu">Rename, move or remove habits. Tap ✕ then “Sure?” to delete.</p>`+H.map(x=>`<div class="row" style="margin-bottom:8px${x.p?';opacity:.55':''}"><input type="text" class="sp" style="min-width:130px" value="${esc(x.t)}" oninput="hRen('${x.id}',this.value)"><select onchange="hCat('${x.id}',this.value)">${catOpts(x.c)}</select><select onchange="hWk('${x.id}',this.value)">${[7,6,5,4,3,2,1].map(n=>`<option value="${n}" ${wk(x)==n?'selected':''}>${n==7?'daily':n+'×/week'}</option>`).join('')}</select><button class="btn" onclick="hPause('${x.id}')">${x.p?'▶ Resume':'⏸ Pause'}</button>${delBtn(x.id,'hDel')}</div>`).join('')+`<div class="row" style="margin-top:12px"><input type="text" class="sp" id="nh" style="min-width:130px" placeholder="New habit…"><select id="nhc">${catOpts('health')}</select><select id="nhw">${[7,6,5,4,3,2,1].map(n=>`<option value="${n}">${n==7?'daily':n+'×/week'}</option>`).join('')}</select><button class="btn" onclick="hAdd()">Add</button></div>`}
+const hRen=(id,v)=>{H.find(x=>x.id==id).t=v;save()};
+const hCat=(id,v)=>{H.find(x=>x.id==id).c=v;save();draw()};
+const act=()=>H.filter(x=>!x.p);
+const wk=x=>x.w||7;
+const wkStart=k=>add(k,-((parse(k).getDay()+6)%7));
+const wkCount=(id,k)=>{const s=wkStart(k);let n=0;for(let i=0;i<7;i++)if(done(add(s,i),id))n++;return n};
+const wkStreak=x=>{let s=wkStart(today),c=0;if(wkCount(x.id,s)<wk(x))s=add(s,-7);while(c<520&&wkCount(x.id,s)>=wk(x)){c++;s=add(s,-7)}return c};
+const hWk=(id,v)=>{H.find(x=>x.id==id).w=+v;save()};
+const hPause=id=>{const h=H.find(x=>x.id==id);h.p=!h.p;save();draw()};
+const hDel=id=>{H.splice(H.findIndex(x=>x.id==id),1);arm='';save();draw()};
+const hAdd=()=>{const t=document.getElementById('nh').value.trim();if(!t)return;H.push({id:'h'+Date.now().toString(36),c:document.getElementById('nhc').value,w:+document.getElementById('nhw').value,t});save();draw()};
+const gStep=t=>t>=100?Math.round(t/10):1;
+function edGoals(){
+return `<p class="mu">Rename goals, set targets and choose monthly or yearly. Tap ✕ then “Sure?” to delete.</p>`+G.map(g=>`<div class="row" style="margin-bottom:8px"><input type="text" class="sp" style="min-width:130px" value="${esc(g[1])}" oninput="gRen('${g[0]}',this.value)"><input type="number" style="width:90px" value="${g[2]}" onchange="gTar('${g[0]}',this.value)"><select onchange="gPer('${g[0]}',this.value)"><option value="m" ${g[3]=='m'?'selected':''}>monthly</option><option value="y" ${g[3]=='y'?'selected':''}>yearly</option></select>${delBtn(g[0],'gDel')}</div>`).join('')+`<div class="row" style="margin-top:12px"><input type="text" class="sp" id="ng" style="min-width:130px" placeholder="New goal…"><input type="number" id="ngt" style="width:90px" value="1"><select id="ngp"><option value="m">monthly</option><option value="y">yearly</option></select><button class="btn" onclick="gAdd()">Add</button></div>`}
+const gf=id=>G.find(x=>x[0]==id);
+const gRen=(id,v)=>{gf(id)[1]=v;save()};
+const gTar=(id,v)=>{const g=gf(id);g[2]=Math.max(1,+v||1);g[4]=gStep(g[2]);save();draw()};
+const gPer=(id,v)=>{gf(id)[3]=v;save();draw()};
+const gDel=id=>{G.splice(G.findIndex(x=>x[0]==id),1);arm='';save();draw()};
+const gAdd=()=>{const t=document.getElementById('ng').value.trim();if(!t)return;const n=Math.max(1,+document.getElementById('ngt').value||1);G.push(['g'+Date.now().toString(36),t,n,document.getElementById('ngp').value,gStep(n)]);save();draw()};
+function tg(id){const e=E(cur),i=e.h.indexOf(id);i<0?e.h.push(id):e.h.splice(i,1);save();draw()}
+function setM(m){const e=E(cur);e.m=e.m==m?0:m;save();draw()}
+function streak(id){let k=today,s=0;if(!done(k,id))k=add(k,-1);while(done(k,id)){s++;k=add(k,-1)}return s}
+function vTrends(){
+const days=[];for(let i=range-1;i>=0;i--)days.push(add(today,-i));
+const logged=days.filter(k=>(S.d[k]?.h||[]).length).length;
+const A=act(),cap=x=>Math.min(days.filter(k=>done(k,x.id)).length,wk(x)*range/7),tot=A.reduce((a,x)=>a+cap(x),0),den=A.reduce((a,x)=>a+wk(x)*range/7,0);
+const moods=days.map(k=>S.d[k]?.m).filter(Boolean);const am=moods.length?MOODS[Math.round(moods.reduce((a,b)=>a+b)/moods.length)-1]:'–';
+let h=`<div class="row" style="margin-bottom:10px"><h2 class="sp" style="margin:0">Last ${range} days</h2><select onchange="range=+this.value;draw()"><option value="7" ${range==7?'selected':''}>Week</option><option value="30" ${range==30?'selected':''}>Month</option></select></div>
+<div class="stat"><div class="card"><b>${den?Math.round(tot/den*100):0}%</b><span class="mu">completion</span></div><div class="card"><b>${logged}</b><span class="mu">days logged</span></div><div class="card"><b>${am}</b><span class="mu">avg mood</span></div></div>
+<div class="card scroll"><h2>Habit grid</h2><table><tr><th></th>${days.map(k=>`<th>${range==7?parse(k).toLocaleDateString('en-ZA',{weekday:'narrow'})+parse(k).getDate():parse(k).getDate()}</th>`).join('')}<th>%</th><th>🔥</th></tr>`;
+for(const x of A){const n=days.filter(k=>done(k,x.id)).length,tt=wk(x)*range/7;
+h+=`<tr><td class="n">${esc(x.t.split(' (')[0])}${wk(x)<7?` <span class="mu">${wk(x)}×/wk</span>`:''}</td>${days.map(k=>`<td class="c" style="${done(k,x.id)?'background:'+CAT[x.c][1]:''}"></td>`).join('')}<td class="n">${Math.min(100,Math.round(n/tt*100))}</td><td class="n">${wk(x)<7?wkStreak(x)+'w':streak(x.id)}</td></tr>`}
+h+=`<tr><td class="n">Mood</td>${days.map(k=>`<td style="font-size:11px;text-align:center">${MOODS[(S.d[k]?.m||0)-1]||''}</td>`).join('')}</tr></table></div>
+<div class="card"><h2>By area</h2>`;
+for(const k in CAT){const hs=A.filter(x=>x.c==k);if(!hs.length)continue;const p=Math.min(100,Math.round(hs.reduce((a,x)=>a+cap(x),0)/hs.reduce((a,x)=>a+wk(x)*range/7,0)*100));
+h+=`<div class="row" style="margin-bottom:6px"><span style="width:100px">${CAT[k][0]}</span><div class="bar sp"><i style="width:${p}%;background:${CAT[k][1]}"></i></div><span class="mu" style="width:36px;text-align:right">${p}%</span></div>`}
+h+=`</div>`+wchart(days)+`</div>`;return h}
+function wchart(days){
+const all=Object.keys(S.d).filter(k=>+S.d[k].w>0).sort().slice(-60);
+let h=`<div class="card"><h2>Weight (towards 60 kg)</h2>`;
+if(all.length<2)return h+`<p class="mu">Log your weight on at least two days to see the trend.</p></div>`;
+const v=all.map(k=>+S.d[k].w),lo=Math.min(60,...v)-1,hi=Math.max(...v)+1,W=600,Ht=150;
+const X=i=>10+i*(W-20)/(all.length-1),Y=y=>Ht-10-(y-lo)/(hi-lo)*(Ht-20);
+h+=`<svg viewBox="0 0 ${W} ${Ht}" style="width:100%;height:auto"><line x1="10" x2="${W-10}" y1="${Y(60)}" y2="${Y(60)}" stroke="var(--mu)" stroke-dasharray="4 4"/><polyline fill="none" stroke="var(--ac)" stroke-width="3" points="${v.map((y,i)=>X(i)+','+Y(y)).join(' ')}"/>${v.map((y,i)=>`<circle cx="${X(i)}" cy="${Y(y)}" r="3.5" fill="var(--ac)"/>`).join('')}</svg>
+<div class="mu">${v[0]} kg → ${v[v.length-1]} kg (${all.length} weigh-ins)</div></div>`;return h}
+function gk(g){return (g[3]=='m'?today.slice(0,7):today.slice(0,4))+':'+g[0]}
+function bump(id,dl){const g=G.find(x=>x[0]==id),k=gk(g);S.g[k]=Math.max(0,(S.g[k]||0)+dl*g[4]);save();draw()}
+function vGoals(){
+const sec=(p,t)=>`<div class="card"><h2>${t}</h2>`+G.filter(g=>g[3]==p).map(g=>{const v=S.g[gk(g)]||0,pc=Math.min(100,Math.round(v/g[2]*100));
+return `<div class="ctr"><button onclick="bump('${g[0]}',-1)">−</button><button onclick="bump('${g[0]}',1)">+</button><div class="sp"><div class="row"><span class="sp">${g[1]}</span><span class="mu">${v.toLocaleString()} / ${g[2].toLocaleString()}${pc>=100?' ✅':''}</span></div><div class="bar"><i style="width:${pc}%"></i></div></div></div>`}).join('')+`</div>`;
+return `<div class="row" style="margin-bottom:10px"><span class="sp mu">${ed?'Editing goals':'Tap + / − to track progress'}</span><button class="btn" onclick="ed=!ed;arm='';draw()">${ed?'Done':'✎ Edit'}</button></div>`+(ed?`<div class="card">${edGoals()}</div>`:sec('m','This month')+sec('y','This year'))}
+draw();
+</script></body></html>
