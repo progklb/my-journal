@@ -2,5 +2,6 @@
 <!-- Android 11 and below: back up the journal file and settings. -->
 <full-backup-content>
     <include domain="file" path="gj.json" />
+    <include domain="file" path="snaps/" />
     <include domain="sharedpref" path="settings.xml" />
 </full-backup-content>

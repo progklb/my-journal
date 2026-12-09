@@ -3,10 +3,12 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="gj.json" />
+        <include domain="file" path="snaps/" />
         <include domain="sharedpref" path="settings.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="gj.json" />
+        <include domain="file" path="snaps/" />
         <include domain="sharedpref" path="settings.xml" />
     </device-transfer>
 </data-extraction-rules>

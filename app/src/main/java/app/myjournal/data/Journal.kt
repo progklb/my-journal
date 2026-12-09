@@ -19,12 +19,16 @@ data class Journal(
     val counters: Map<String, Long> = emptyMap(),
     val habits: List<Habit> = Defaults.habits,
     val goals: List<Goal> = Defaults.goals,
+    /** Snap of the week, keyed by the Monday that starts the week. App-only: the web version ignores it. */
+    val snaps: Map<String, Snap> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("d", JSONObject().also { o -> days.forEach { (k, v) -> o.put(k, v.toJson()) } })
         put("g", JSONObject().also { o -> counters.forEach { (k, v) -> o.put(k, v) } })
         put("H", JSONArray().also { a -> habits.forEach { a.put(it.toJson()) } })
         put("G", JSONArray().also { a -> goals.forEach { a.put(it.toJson()) } })
+        // Only written when there are snaps, so data without photos stays byte-identical to the web format.
+        if (snaps.isNotEmpty()) put("s", JSONObject().also { o -> snaps.forEach { (k, v) -> o.put(k, v.toJson()) } })
     }
 
     companion object {
@@ -66,7 +70,16 @@ data class Journal(
                 }
             } else Defaults.goals
 
-            return Journal(d, g, habits, goals)
+            val snaps = LinkedHashMap<String, Snap>()
+            o.optJSONObject("s")?.let { sj ->
+                for (k in sj.keys()) {
+                    require(DATE.matches(k)) { "Snap key \"$k\" is not a YYYY-MM-DD date" }
+                    val e = sj.optJSONObject(k) ?: throw IllegalArgumentException("Snap $k is not an object")
+                    snaps[k] = Snap.fromJson(e)
+                }
+            }
+
+            return Journal(d, g, habits, goals, snaps)
         }
 
         fun parse(text: String): Journal {
@@ -165,6 +178,24 @@ data class Goal(
             require(period == "m" || period == "y") { "Goal \"${a.optString(1)}\" period must be m or y" }
             val step = (a.opt(4) as? Number)?.toLong()?.takeIf { it > 0 } ?: stepFor(target)
             return Goal(a.optString(0), a.optString(1), target, period, step)
+        }
+    }
+}
+
+/** A weekly photo. [file] is a name inside the app's snaps folder, never a path. */
+data class Snap(val file: String, val caption: String = "") {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("f", file)
+        if (caption.isNotEmpty()) put("c", caption)
+    }
+
+    companion object {
+        val FILE = Regex("""[A-Za-z0-9._-]+\.jpg""")
+
+        fun fromJson(o: JSONObject): Snap {
+            val f = o.optString("f")
+            require(FILE.matches(f)) { "Snap file name \"$f\" isn't valid" }
+            return Snap(f, o.optString("c", ""))
         }
     }
 }

@@ -74,6 +74,18 @@ class LogicTest {
         assertTrue(b.habits[1].paused)
     }
 
+    @Test fun snapsRoundTripAndStayOutOfWebFormat() {
+        val noSnaps = Journal.parse("""{"d":{},"g":{}}""")
+        assertTrue(!noSnaps.toJson().has("s"))
+        val withSnap = Journal.parse("""{"d":{},"s":{"2026-12-07":{"f":"2026-12-07-abc.jpg","c":"Trail day"}}}""")
+        assertEquals("Trail day", withSnap.snaps["2026-12-07"]?.caption)
+        assertEquals(withSnap, Journal.parse(withSnap.toJson().toString()))
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun rejectsSnapPathTricks() {
+        Journal.parse("""{"d":{},"s":{"2026-12-07":{"f":"../gj.json"}}}""")
+    }
+
     @Test fun missingHabitsAndGoalsGetDefaults() {
         val a = Journal.parse("""{"d":{},"g":{}}""")
         assertEquals(11, a.habits.size)

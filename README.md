@@ -1,6 +1,6 @@
 # My Journal (Android)
 
-**Version 0.1**
+**Version 0.2**
 
 A personal daily journal and habit tracker for Android: tick off habits, log mood,
 weight and a few lines about your day, count up monthly and yearly goals, and see
@@ -19,6 +19,10 @@ offline and has no INTERNET permission.
 | Goals | Settings and themes |
 |---|---|
 | ![Goals on tablet](docs/screenshots/tablet-goals.png) | ![Settings on tablet](docs/screenshots/tablet-settings.png) |
+
+| Snap of the week |
+|---|
+| ![Snap of the week on tablet](docs/screenshots/tablet-snap.png) |
 
 **Phone**
 
@@ -40,11 +44,18 @@ You'll need to allow installs from that source. It runs on Android 8.0 (API 26) 
   a mood picker, weight, and a journal note. Edit mode lets you rename habits,
   change their category or frequency, pause or delete them (✕ then "Sure?"),
   and add new ones.
+- **Snap of the week** (Today tab, under the journal): if you want, add one photo for
+  each Monday-to-Sunday week, taken with the camera or picked from the gallery, with an
+  optional caption. It's shown in an instant-film frame. Recent snaps line up on the
+  Trends tab; tap one to jump to that week. Photos are saved as downscaled JPEGs (1600px)
+  in the app's private storage. The app needs no camera or storage permission: it
+  uses the camera app and Android's photo picker.
 - **Goals**: monthly and yearly counters. Each step is `target ≥ 100 ? round(target/10) : 1`.
 - **Trends**: Week or Month range, three stat cards, a habit grid with % and
   streaks, a by-area breakdown, and a weight chart.
 - **Settings** (gear icon on phones, rail item on tablets): theme picker, and
-  JSON export and import in the web version's `gj` format.
+  JSON export and import in the web version's `gj` format, plus "With photos",
+  a zip of `gj.json` and the `snaps/` photos. Import accepts either.
 
 ### Layout
 - Phones (< 600dp): bottom navigation, single column.

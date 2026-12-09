@@ -74,12 +74,14 @@ fun TrendsScreen(vm: JournalViewModel, wide: Boolean) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ByArea(vm, days)
                     WeightChart(vm)
+                    SnapStrip(vm)
                 }
             }
         } else {
             HabitGrid(vm, days)
             ByArea(vm, days)
             WeightChart(vm)
+            SnapStrip(vm)
         }
     }
 }

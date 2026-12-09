@@ -11,6 +11,8 @@ import app.myjournal.data.Goal
 import app.myjournal.data.Habit
 import app.myjournal.data.Journal
 import app.myjournal.data.Logic
+import app.myjournal.data.Snap
+import app.myjournal.data.SnapStore
 import app.myjournal.data.Store
 import app.myjournal.data.key
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 enum class Tab(val label: String) { Today("Today"), Goals("Goals"), Trends("Trends") }
@@ -159,16 +162,84 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exportJson(): String = journal.toJson().toString(2)
 
-    fun importJson(text: String) {
-        runCatching { Journal.parse(text) }
-            .onSuccess {
-                journal = it
+    /** Zip of gj.json plus every snap photo. */
+    fun exportZip(out: java.io.OutputStream) = snapStore.writeZip(out, exportJson(), journal.snaps.values.map { it.file })
+
+    /**
+     * Imports either a plain gj JSON file (web or app export) or a zip backup with photos.
+     * A JSON file without snaps keeps the photos already in the app, so importing
+     * web data never wipes them.
+     */
+    fun importBytes(bytes: ByteArray) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (SnapStore.isZip(bytes)) {
+                        val zip = snapStore.readZip(bytes)
+                        val j = Journal.parse(zip.json)
+                        snapStore.writePhotos(zip.photos)
+                        j to zip.photos.size
+                    } else {
+                        val j = Journal.parse(String(bytes, Charsets.UTF_8))
+                        (if (j.snaps.isEmpty()) j.copy(snaps = journal.snaps) else j) to 0
+                    }
+                }
+            }.onSuccess { (j, photos) ->
+                journal = j
                 viewed = today
                 editing = false
                 save()
-                toast = "Imported ${it.days.size} days, ${it.habits.size} habits and ${it.goals.size} goals."
-            }
-            .onFailure { toast = "Import failed: ${it.message}" }
+                withContext(Dispatchers.IO) { snapStore.prune(j.snaps.values.map { it.file }.toSet()) }
+                toast = "Imported ${j.days.size} days, ${j.habits.size} habits and ${j.goals.size} goals" +
+                    (if (photos > 0) " with $photos photos." else ".")
+            }.onFailure { toast = "Import failed: ${it.message}" }
+        }
+    }
+
+    // ---- snap of the week ------------------------------------------------
+
+    val snapStore = SnapStore(app)
+    /** Week key (its Monday) while a photo is being copied in. */
+    var snapBusy by mutableStateOf<String?>(null); private set
+
+    fun weekKey(day: LocalDate): String = Logic.weekStart(day).key()
+
+    fun addSnap(uri: android.net.Uri, week: String) {
+        snapBusy = week
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { snapStore.importImage(uri, week) } }
+                .onSuccess { name ->
+                    val old = journal.snaps[week]
+                    journal = journal.copy(snaps = LinkedHashMap(journal.snaps).apply {
+                        put(week, Snap(name, old?.caption.orEmpty()))
+                    })
+                    save()
+                    old?.let { withContext(Dispatchers.IO) { snapStore.delete(it.file) } }
+                }
+                .onFailure { toast = "Couldn't add that photo: ${it.message}" }
+            snapBusy = null
+        }
+    }
+
+    fun setSnapCaption(week: String, caption: String) {
+        val s = journal.snaps[week] ?: return
+        journal = journal.copy(snaps = LinkedHashMap(journal.snaps).apply { put(week, s.copy(caption = caption)) })
+        save()
+    }
+
+    fun removeSnap(week: String) {
+        armed = ""
+        val s = journal.snaps[week] ?: return
+        journal = journal.copy(snaps = LinkedHashMap(journal.snaps).apply { remove(week) })
+        save()
+        viewModelScope.launch(Dispatchers.IO) { snapStore.delete(s.file) }
+    }
+
+    /** Jumps to Today showing the given day (used by the snaps strip on Trends). */
+    fun openDay(day: LocalDate) {
+        settingsOpen = false
+        selectTab(Tab.Today)
+        viewed = day
     }
 
     // ---- persistence -----------------------------------------------------

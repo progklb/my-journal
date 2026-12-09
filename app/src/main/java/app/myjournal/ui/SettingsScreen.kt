@@ -48,11 +48,18 @@ fun SettingsScreen(vm: JournalViewModel) {
         }.onSuccess { vm.toast = "Exported your journal." }
             .onFailure { vm.toast = "Export failed: ${it.message}" }
     }
+    val zipExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.openOutputStream(uri, "wt")!!.use { vm.exportZip(it) }
+        }.onSuccess { vm.toast = "Exported your journal with ${vm.journal.snaps.size} photos." }
+            .onFailure { vm.toast = "Export failed: ${it.message}" }
+    }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching {
-            context.contentResolver.openInputStream(uri)!!.use { String(it.readBytes(), Charsets.UTF_8) }
-        }.onSuccess(vm::importJson)
+            context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+        }.onSuccess(vm::importBytes)
             .onFailure { vm.toast = "Couldn't read that file: ${it.message}" }
     }
 
@@ -68,16 +75,18 @@ fun SettingsScreen(vm: JournalViewModel) {
             Heading("Backup & move devices")
             Spacer(Modifier.height(6.dp))
             Muted(
-                "Export saves everything (days, habits, goals and counters) as a JSON file in the same format " +
-                    "as the web version. Import replaces what's in the app with the file's contents."
+                "Export saves days, habits, goals and counters as a JSON file in the web version's format. " +
+                    "\"With photos\" makes a zip that also holds your snaps of the week. Import takes either, and " +
+                    "replaces what's in the app (a JSON file without photos keeps the snaps you have)."
             )
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 JButton("⇪ Export", filled = true) { exporter.launch("journal-${LocalDate.now()}.json") }
-                JButton("⇩ Import") { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                JButton("⇪ With photos") { zipExporter.launch("journal-${LocalDate.now()}.zip") }
+                JButton("⇩ Import") { importer.launch(arrayOf("application/json", "application/zip", "text/plain", "*/*")) }
             }
             Spacer(Modifier.height(10.dp))
-            Muted("Your journal is stored only on this device and is included in Android's automatic backup.")
+            Muted("Your journal and photos are stored only on this device and are included in Android's automatic backup.")
         }
     }
 }

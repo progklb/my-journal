@@ -76,7 +76,7 @@ fun TodayScreen(vm: JournalViewModel, wide: Boolean) {
             DateHeader(vm)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1.15f)) { HabitsCard(vm) }
-                Column(Modifier.weight(1f)) { DayCard(vm) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { DayCard(vm); SnapCard(vm) }
             }
         }
     } else {
@@ -84,6 +84,7 @@ fun TodayScreen(vm: JournalViewModel, wide: Boolean) {
             DateHeader(vm)
             HabitsCard(vm)
             DayCard(vm)
+            SnapCard(vm)
         }
     }
 }
