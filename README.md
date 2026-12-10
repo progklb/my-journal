@@ -1,6 +1,6 @@
 # My Journal (Android)
 
-**Version 0.2**
+**Version 0.3**
 
 A personal daily journal and habit tracker for Android: tick off habits, log mood,
 weight and a few lines about your day, count up monthly and yearly goals, and see
@@ -20,9 +20,13 @@ offline and has no INTERNET permission.
 |---|---|
 | ![Goals on tablet](docs/screenshots/tablet-goals.png) | ![Settings on tablet](docs/screenshots/tablet-settings.png) |
 
-| Snap of the week |
+| Snap of the week | Year in snaps |
+|---|---|
+| ![Snap of the week on tablet](docs/screenshots/tablet-snap.png) | ![Year in snaps on tablet](docs/screenshots/tablet-year-in-snaps.png) |
+
+| Perfect week |
 |---|
-| ![Snap of the week on tablet](docs/screenshots/tablet-snap.png) |
+| ![Perfect week celebration](docs/screenshots/tablet-perfect-week.png) |
 
 **Phone**
 
@@ -39,21 +43,32 @@ You'll need to allow installs from that source. It runs on Android 8.0 (API 26) 
 
 ## What's in it
 
-- **Today**: you can step to any day with ‹ › or by swiping the date card. It has
+- **Today**: you can step to any day with ‹ › or by swiping the date card, or tap the
+  date for a month calendar tinted by how much you ticked off each day. It has
   category-coloured habits with weekly targets (weeks run Monday to Sunday),
   a mood picker, weight, and a journal note. Edit mode lets you rename habits,
   change their category or frequency, pause or delete them (✕ then "Sure?"),
-  and add new ones.
+  and add new ones. ⇅ Reorder lets you drag habits by the ≡ handle (goals too).
+  - Areas fold away once every habit in them is ticked. Tap the area's name to open or close it.
+  - Streaks show as 🔥 at 3 days, 🔥🔥 at 7 and a glowing badge at 30 (2, 4 and 12 weeks
+    for weekly habits).
+  - Weekly habits that are running out of days are listed at the top, with any focus
+    you set in last week's review.
+- **Weekly review**: on Sundays, pick your best habit, set a focus for next week and add
+  the week's snap, or skip it. If you miss Sunday, Monday offers it once more.
 - **Snap of the week** (Today tab, under the journal): if you want, add one photo for
   each Monday-to-Sunday week, taken with the camera or picked from the gallery, with an
   optional caption. It's shown in an instant-film frame. Recent snaps line up on the
   Trends tab; tap one to jump to that week. Photos are saved as downscaled JPEGs (1600px)
   in the app's private storage. The app needs no camera or storage permission: it
-  uses the camera app and Android's photo picker.
-- **Goals**: monthly and yearly counters. Each step is `target ≥ 100 ? round(target/10) : 1`.
+  uses the camera app and Android's photo picker. **Year in snaps** (from Trends) shows a
+  whole year's photos and saves them as one collage picture.
+- **Goals**: monthly and yearly counters, each showing whether it's on track or behind
+  for the time of month or year. Each step is `target ≥ 100 ? round(target/10) : 1`.
 - **Trends**: Week or Month range, three stat cards, a habit grid with % and
   streaks, a by-area breakdown, and a weight chart.
-- **Settings** (gear icon on phones, rail item on tablets): theme picker, and
+- **Settings** (gear icon on phones, rail item on tablets): theme picker (with an option to
+  follow the device's light or dark mode), weight goal in kg or lb, and
   JSON export and import in the web version's `gj` format, plus "With photos",
   a zip of `gj.json` and the `snaps/` photos. Import accepts either.
 
@@ -74,6 +89,8 @@ monospace shouty headings and thick borders.
   change day.
 - Habit ticks have a bouncy check and a squash on the row. Confetti fires when
   you hit 100% for the day.
+- Reaching a goal fires stars from the corners, and a perfect week (every habit's target
+  met) gets spinning rays and confetti.
 - Moods pop, progress bars spring, and goal counters roll up and down.
 - The habit grid sweeps in, the weight line draws itself, and stats count up.
 - The title stripe scrolls, buttons squash when pressed, and the settings gear spins.
@@ -107,6 +124,9 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. `./grad
 writes `app/build/outputs/apk/release/app-release.apk`. For now that build is signed with the debug key, so
 it's fine for sideloading but not for the Play Store. Set up a real signing key before publishing there.
 
+To test without touching the installed app's data, add `-PidSuffix=.test`. That builds a
+separate copy that installs beside it.
+
 The version lives in `app/build.gradle.kts` (`versionName` / `versionCode`).
 
 ## Project layout
@@ -122,11 +142,12 @@ app/src/main/java/app/myjournal/
   ui/Theme.kt            theme tokens and the six themes
   ui/Components.kt       cards, buttons, progress bars, confetti
   ui/TodayScreen.kt, GoalsScreen.kt, TrendsScreen.kt, SettingsScreen.kt
+  ui/CalendarDialog.kt, Reorder.kt, ReviewCard.kt, YearInSnaps.kt, CelebrationOverlay.kt
 docs/                    original spec, HTML version, screenshots
 ```
 
 Unit tests (`app/src/test`) cover week boundaries, both streak types, trend
-capping, goal steps and keys, and an exact export→import round trip.
+capping, goal steps, keys and pacing, streak flames, perfect weeks, weight units, and an exact export→import round trip.
 
 ## Note on spec section 2
 The spec recommended wrapping the HTML in a WebView. This build is a native

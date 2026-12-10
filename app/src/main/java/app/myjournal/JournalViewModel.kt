@@ -11,10 +11,15 @@ import app.myjournal.data.Goal
 import app.myjournal.data.Habit
 import app.myjournal.data.Journal
 import app.myjournal.data.Logic
+import app.myjournal.data.Review
 import app.myjournal.data.Snap
 import app.myjournal.data.SnapStore
 import app.myjournal.data.Store
 import app.myjournal.data.key
+import app.myjournal.data.toDate
+import app.myjournal.ui.JournalTheme
+import app.myjournal.ui.Themes
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -24,6 +29,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+
+/** A full-screen celebration. [id] makes each one distinct so repeats replay. */
+data class Celebration(val kind: Kind, val title: String, val detail: String, val id: Long = System.nanoTime()) {
+    enum class Kind { Goal, PerfectWeek }
+}
 
 enum class Tab(val label: String) { Today("Today"), Goals("Goals"), Trends("Trends") }
 
@@ -48,6 +58,15 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
     var range by mutableStateOf(7); private set
     var settingsOpen by mutableStateOf(false); private set
     var themeId by mutableStateOf(store.themeId); private set
+    /** When on, [darkThemeId] or [lightThemeId] is used to match the device. */
+    var followSystem by mutableStateOf(store.followSystem); private set
+    var darkThemeId by mutableStateOf(store.darkThemeId); private set
+    var lightThemeId by mutableStateOf(store.lightThemeId); private set
+    /** Year shown on the Year in snaps wall, or null when it's closed. */
+    var snapsYear by mutableStateOf<Int?>(null); private set
+    var celebration by mutableStateOf<Celebration?>(null)
+    /** Areas folded or unfolded by hand, keyed "day|area". Otherwise finished areas fold. */
+    var areaOpen by mutableStateOf<Map<String, Boolean>>(emptyMap()); private set
     /** Shown as a persistent banner: storage is not working. */
     var storageWarning by mutableStateOf<String?>(null); private set
     /** One-off message for the snackbar. */
@@ -65,10 +84,32 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- navigation ------------------------------------------------------
 
-    fun selectTab(t: Tab) { tab = t; editing = false; armed = "" }
+    fun selectTab(t: Tab) { tab = t; editing = false; armed = ""; snapsYear = null }
     fun toggleEdit() { editing = !editing; armed = "" }
     fun openSettings(open: Boolean) { settingsOpen = open }
-    fun setTheme(id: String) { themeId = id; store.themeId = id }
+    fun activeTheme(systemDark: Boolean): JournalTheme =
+        Themes.byId(if (!followSystem) themeId else if (systemDark) darkThemeId else lightThemeId)
+
+    /** With "match device" on, a theme is filed as the dark or light choice by its own brightness. */
+    fun pickTheme(th: JournalTheme) {
+        if (!followSystem) { themeId = th.id; store.themeId = th.id }
+        else fileTheme(th)
+    }
+
+    private fun fileTheme(th: JournalTheme) {
+        if (th.dark) { darkThemeId = th.id; store.darkThemeId = th.id }
+        else { lightThemeId = th.id; store.lightThemeId = th.id }
+    }
+
+    fun matchSystem(on: Boolean) {
+        if (on) fileTheme(Themes.byId(themeId))
+        followSystem = on
+        store.followSystem = on
+    }
+
+    fun openSnaps(year: Int?) { snapsYear = year }
+    fun viewDay(day: LocalDate) { viewed = day }
+    fun setAreaOpen(area: String, open: Boolean) { areaOpen = areaOpen + ("${viewed.key()}|$area" to open) }
     fun pickRange(r: Int) { range = r }
     fun shiftDay(by: Long) { viewed = viewed.plusDays(by) }
     fun goToToday() { viewed = today }
@@ -76,6 +117,7 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
     /** Android back: close settings, then leave edit mode, then go to Today. False means exit. */
     fun back(): Boolean = when {
         settingsOpen -> { settingsOpen = false; true }
+        snapsYear != null -> { snapsYear = null; true }
         editing -> { editing = false; armed = ""; true }
         tab != Tab.Today -> { selectTab(Tab.Today); true }
         else -> false
@@ -99,8 +141,12 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         save()
     }
 
-    fun toggleHabit(id: String) = updateDay { e ->
-        e.copy(habits = if (id in e.habits) e.habits - id else e.habits + id)
+    fun toggleHabit(id: String) {
+        val wasPerfect = Logic.perfectWeek(journal, viewed)
+        updateDay { e -> e.copy(habits = if (id in e.habits) e.habits - id else e.habits + id) }
+        if (!wasPerfect && Logic.perfectWeek(journal, viewed)) {
+            celebration = Celebration(Celebration.Kind.PerfectWeek, "Perfect week", "Every habit hit its target")
+        }
     }
 
     fun setMood(m: Int) = updateDay { e -> e.copy(mood = if (e.mood == m) 0 else m) }
@@ -126,6 +172,17 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         updateHabits { it.add(Habit(Logic.newId("h"), c, t.trim(), w)) }
     }
 
+    /** Puts the given habits in this order, leaving every other habit where it is. */
+    fun reorderHabits(ids: List<String>) = updateHabits { l -> reorder(l, ids) { it.id } }
+    fun reorderGoals(ids: List<String>) = updateGoals { l -> reorder(l, ids) { it.id } }
+
+    private fun <T> reorder(l: MutableList<T>, ids: List<String>, id: (T) -> String) {
+        val byId = l.associateBy(id)
+        val slots = l.indices.filter { id(l[it]) in ids }
+        val ordered = ids.mapNotNull { byId[it] }
+        if (slots.size == ordered.size) slots.forEachIndexed { n, slot -> l[slot] = ordered[n] }
+    }
+
     fun armDelete(id: String) { armed = id }
     fun deleteHabit(id: String) { armed = ""; updateHabits { l -> l.removeAll { it.id == id } } }
 
@@ -141,9 +198,13 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun bump(g: Goal, dir: Int) {
         val k = Logic.goalKey(g, today)
-        val v = ((journal.counters[k] ?: 0L) + dir * g.step).coerceAtLeast(0)
+        val before = journal.counters[k] ?: 0L
+        val v = (before + dir * g.step).coerceAtLeast(0)
         journal = journal.copy(counters = LinkedHashMap(journal.counters).apply { put(k, v) })
         save()
+        if (before < g.target && v >= g.target) {
+            celebration = Celebration(Celebration.Kind.Goal, "Goal smashed", g.label)
+        }
     }
 
     fun renameGoal(id: String, l: String) = editGoal(id) { it.copy(label = l) }
@@ -181,7 +242,15 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
                         j to zip.photos.size
                     } else {
                         val j = Journal.parse(String(bytes, Charsets.UTF_8))
-                        (if (j.snaps.isEmpty()) j.copy(snaps = journal.snaps) else j) to 0
+                        // Likewise for the other app-only data the web version doesn't know about.
+                        val cur = journal
+                        val hasWeight = org.json.JSONObject(String(bytes, Charsets.UTF_8)).has("x")
+                        j.copy(
+                            snaps = j.snaps.ifEmpty { cur.snaps },
+                            reviews = j.reviews.ifEmpty { cur.reviews },
+                            weightGoal = if (hasWeight) j.weightGoal else cur.weightGoal,
+                            weightUnit = if (hasWeight) j.weightUnit else cur.weightUnit,
+                        ) to 0
                     }
                 }
             }.onSuccess { (j, photos) ->
@@ -241,6 +310,41 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         selectTab(Tab.Today)
         viewed = day
     }
+
+    /** Saves a collage of one year's snaps as a JPEG at [uri]. */
+    fun exportCollage(uri: android.net.Uri, year: Int) {
+        val theme = currentTheme
+        val snaps = Logic.snapsIn(journal, year)
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val bmp = snapStore.collage(
+                        "$year in snaps", snaps.map { (week, s) -> week.toDate() to s.file },
+                        theme.bg.toArgb(), theme.text.toArgb(), theme.accent.toArgb(),
+                    )
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use {
+                        check(bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it)) { "the picture couldn't be written" }
+                    }
+                    bmp.recycle()
+                }
+            }.onSuccess { toast = "Collage saved." }
+                .onFailure { toast = "Couldn't save the collage: ${it.message}" }
+        }
+    }
+
+    /** The theme on screen, so the collage matches it. Set by the activity. */
+    var currentTheme: JournalTheme = Themes.byId(themeId)
+
+    // ---- weekly review and weight settings -------------------------------
+
+    fun updateReview(week: String, f: (Review) -> Review) {
+        val r = f(journal.reviews[week] ?: Review())
+        journal = journal.copy(reviews = LinkedHashMap(journal.reviews).apply { put(week, r) })
+        save()
+    }
+
+    fun chooseWeightUnit(u: String) { journal = journal.copy(weightUnit = u); save() }
+    fun chooseWeightGoal(kg: Double) { journal = journal.copy(weightGoal = kg); save() }
 
     // ---- persistence -----------------------------------------------------
 

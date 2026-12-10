@@ -74,16 +74,11 @@ import java.util.Locale
 
 private val weekFormat = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 
-/**
- * "Snap of the week": one optional photo for the Monday-to-Sunday week of the
- * day being viewed. Take it with the camera or pick one from the gallery.
- */
+/** Opens the camera or the gallery to add a photo for one week. */
+class SnapActions(val take: () -> Unit, val pick: () -> Unit)
+
 @Composable
-fun SnapCard(vm: JournalViewModel) {
-    val t = LocalJournalTheme.current
-    val week = vm.weekKey(vm.viewed)
-    val snap = vm.journal.snaps[week]
-    val start = week.toDate()
+fun rememberSnapActions(vm: JournalViewModel, week: String): SnapActions {
     // The week the camera was opened for, kept across rotation and process death.
     var pendingWeek by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingUri by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
@@ -94,14 +89,34 @@ fun SnapCard(vm: JournalViewModel) {
         pendingWeek = null; pendingUri = null
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) vm.addSnap(uri, week)
+        if (uri != null) vm.addSnap(uri, pendingWeek ?: week)
+        pendingWeek = null
     }
     fun takePhoto() {
         val u = vm.snapStore.captureUri()
         pendingWeek = week; pendingUri = u
         try { camera.launch(u) } catch (e: ActivityNotFoundException) { vm.toast = "No camera app found on this device." }
     }
-    fun pickPhoto() = gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    return SnapActions(
+        take = ::takePhoto,
+        pick = {
+            pendingWeek = week
+            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
+    )
+}
+
+/**
+ * "Snap of the week": one optional photo for the Monday-to-Sunday week of the
+ * day being viewed. Take it with the camera or pick one from the gallery.
+ */
+@Composable
+fun SnapCard(vm: JournalViewModel) {
+    val t = LocalJournalTheme.current
+    val week = vm.weekKey(vm.viewed)
+    val snap = vm.journal.snaps[week]
+    val start = week.toDate()
+    val actions = rememberSnapActions(vm, week)
 
     JCard {
         SpacedRow {
@@ -118,7 +133,7 @@ fun SnapCard(vm: JournalViewModel) {
                 busy -> Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = t.accent)
                 }
-                file == null -> EmptySnap(::takePhoto, ::pickPhoto)
+                file == null -> EmptySnap(actions.take, actions.pick)
                 else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Polaroid(file, vm, Modifier.widthIn(max = 400.dp).fillMaxWidth(0.86f))
                     Spacer(Modifier.height(14.dp))
@@ -128,8 +143,8 @@ fun SnapCard(vm: JournalViewModel) {
                     )
                     Spacer(Modifier.height(10.dp))
                     SpacedRow {
-                        JButton("📷 Retake") { takePhoto() }
-                        JButton("🖼 Replace") { pickPhoto() }
+                        JButton("📷 Retake") { actions.take() }
+                        JButton("🖼 Replace") { actions.pick() }
                         Spacer(Modifier.weight(1f))
                         DeleteButton(vm, "snap:$week") { vm.removeSnap(week) }
                     }
@@ -230,7 +245,10 @@ fun SnapStrip(vm: JournalViewModel) {
     val recent = vm.journal.snaps.entries.sortedByDescending { it.key }.take(12)
     if (recent.isEmpty()) return
     JCard {
-        Heading("Snaps of the week")
+        SpacedRow {
+            Heading("Snaps of the week", Modifier.weight(1f))
+            JButton("Year in snaps →") { vm.openSnaps(vm.today.year) }
+        }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             recent.forEach { (week, snap) ->
@@ -241,7 +259,7 @@ fun SnapStrip(vm: JournalViewModel) {
 }
 
 @Composable
-private fun SnapThumb(vm: JournalViewModel, week: String, file: String, caption: String, size: Dp, onClick: () -> Unit) {
+fun SnapThumb(vm: JournalViewModel, week: String, file: String, caption: String, size: Dp, onClick: () -> Unit) {
     val t = LocalJournalTheme.current
     val img = rememberSnapBitmap(vm, file, 400)
     val shape = RoundedCornerShape(t.radius.coerceAtLeast(6.dp))

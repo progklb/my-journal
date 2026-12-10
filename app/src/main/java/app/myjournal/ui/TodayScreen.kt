@@ -1,6 +1,17 @@
 package app.myjournal.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,6 +51,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +86,7 @@ fun TodayScreen(vm: JournalViewModel, wide: Boolean) {
     if (wide) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DateHeader(vm)
+            ReviewCard(vm)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1.15f)) { HabitsCard(vm) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { DayCard(vm); SnapCard(vm) }
@@ -82,6 +95,7 @@ fun TodayScreen(vm: JournalViewModel, wide: Boolean) {
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DateHeader(vm)
+            ReviewCard(vm)
             HabitsCard(vm)
             DayCard(vm)
             SnapCard(vm)
@@ -93,6 +107,8 @@ fun TodayScreen(vm: JournalViewModel, wide: Boolean) {
 private fun DateHeader(vm: JournalViewModel) {
     val t = LocalJournalTheme.current
     var drag by remember { mutableStateOf(0f) }
+    var calendar by rememberSaveable { mutableStateOf(false) }
+    if (calendar) CalendarDialog(vm) { calendar = false }
     JCard(
         Modifier.pointerInput(Unit) {
             // Swipe the date card left or right to change day.
@@ -119,7 +135,11 @@ private fun DateHeader(vm: JournalViewModel) {
             ) { day ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        day.format(dayFormat),
+                        day.format(dayFormat) + "\u00A0▾",
+                        Modifier
+                            .clip(RoundedCornerShape(t.radius.coerceAtLeast(6.dp)))
+                            .clickable(role = Role.Button, onClickLabel = "Pick a day from the calendar") { calendar = true }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         color = t.text, fontWeight = FontWeight.Bold, fontSize = 17.sp,
                         fontFamily = t.headingFont, textAlign = TextAlign.Center,
                     )
@@ -173,10 +193,35 @@ private fun HabitsCard(vm: JournalViewModel) {
                 transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(150))).using(SizeTransform(clip = false)) },
                 label = "habitsEdit",
             ) { editing ->
-                if (editing) HabitEditor(vm) else HabitList(vm)
+                if (editing) HabitEditor(vm) else Column {
+                    HeadsUp(vm)
+                    HabitList(vm)
+                }
             }
         }
         ConfettiBurst(burst, Modifier.matchParentSize())
+    }
+}
+
+/** This week's focus from the last review, and weekly habits that are running out of days. */
+@Composable
+private fun HeadsUp(vm: JournalViewModel) {
+    val t = LocalJournalTheme.current
+    val j = vm.journal
+    val lastWeek = vm.weekKey(vm.viewed.minusWeeks(1))
+    val focus = j.reviews[lastWeek]?.focus.orEmpty()
+    val tight = if (vm.viewed == vm.today) Logic.needsAttention(j, vm.today) else emptyList()
+    if (focus.isBlank() && tight.isEmpty()) return
+    val shape = RoundedCornerShape(t.radius.coerceAtLeast(8.dp))
+    Column(
+        Modifier.fillMaxWidth().background(t.accent.copy(alpha = 0.12f), shape).border(1.dp, t.accent, shape).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (focus.isNotBlank()) Text("🎯 This week's focus: $focus", color = t.text, fontSize = 14.sp)
+        tight.forEach {
+            val days = if (it.daysLeft == 1) "last day" else "${it.daysLeft} days left"
+            Text("⏳ ${it.habit.title}: ${it.count}/${it.habit.target} this week, $days", color = t.text, fontSize = 14.sp)
+        }
     }
 }
 
@@ -190,11 +235,26 @@ private fun HabitList(vm: JournalViewModel) {
         Defaults.categories.forEach { cat ->
             val hs = active.filter { it.category == cat.key }
             if (hs.isEmpty()) return@forEach
-            Muted(cat.label, Modifier.padding(top = 8.dp, bottom = 4.dp))
-            hs.forEach { h ->
-                key(h.id) {
-                    HabitRow(h, Color(cat.color), h.id in entry.habits, Logic.weekCount(j, h.id, vm.viewed)) {
-                        vm.toggleHabit(h.id)
+            val doneCount = hs.count { it.id in entry.habits }
+            // A finished area folds itself away; tapping its name overrides that for the day.
+            val open = vm.areaOpen["${vm.viewed.key()}|${cat.key}"] ?: (doneCount < hs.size)
+            key(cat.key, vm.viewed) {
+                AreaHeader(cat.label, doneCount, hs.size, open) { vm.setAreaOpen(cat.key, !open) }
+                // The pause on the way out lets the tick's own animation finish first.
+                AnimatedVisibility(
+                    open,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically(tween(260, delayMillis = 450)) + fadeOut(tween(200, delayMillis = 450)),
+                ) {
+                    Column {
+                        hs.forEach { h ->
+                            key(h.id) {
+                                HabitRow(
+                                    h, Color(cat.color), h.id in entry.habits, Logic.weekCount(j, h.id, vm.viewed),
+                                    Logic.streak(j, h, vm.viewed),
+                                ) { vm.toggleHabit(h.id) }
+                            }
+                        }
                     }
                 }
             }
@@ -205,7 +265,54 @@ private fun HabitList(vm: JournalViewModel) {
 }
 
 @Composable
-private fun HabitRow(h: Habit, color: Color, done: Boolean, weekCount: Int, onToggle: () -> Unit) {
+private fun AreaHeader(label: String, done: Int, total: Int, open: Boolean, onToggle: () -> Unit) {
+    val t = LocalJournalTheme.current
+    val turn by animateFloatAsState(if (open) 90f else 0f, label = "fold")
+    SpacedRow(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(t.radius.coerceAtLeast(6.dp)))
+            .clickable(role = Role.Button, onClickLabel = if (open) "Fold" else "Unfold", onClick = onToggle)
+            .defaultMinSize(minHeight = 44.dp)
+            .padding(horizontal = 4.dp)
+            .semantics(mergeDescendants = true) { stateDescription = if (open) "unfolded" else "folded" },
+    ) {
+        Text("›", Modifier.graphicsLayer { rotationZ = turn }, color = t.muted, fontSize = 18.sp)
+        Muted(label, Modifier.weight(1f))
+        if (done == total) Text("✓ $done/$total", color = t.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        else Muted("$done/$total")
+    }
+}
+
+/** 🔥, then 🔥🔥, then a badge that glows. Dark pill so it reads on every pastel. */
+@Composable
+private fun Flames(s: Logic.Streak) {
+    if (s.tier == 0) return
+    val pulse = if (s.tier < 3) 0f else rememberInfiniteTransition(label = "glow")
+        .animateFloat(0.25f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse").value
+    val pill = RoundedCornerShape(50)
+    Text(
+        "🔥".repeat(s.tier.coerceAtMost(2)) + " ${s.count}" + (if (s.weekly) "w" else ""),
+        Modifier
+            .drawBehind {
+                if (pulse > 0f) for (k in 1..3) {
+                    val g = k * 3.dp.toPx()
+                    drawRoundRect(
+                        Color(0xFFFF7A00).copy(alpha = pulse * 0.5f / k), Offset(-g, -g),
+                        Size(size.width + 2 * g, size.height + 2 * g), CornerRadius(size.height),
+                    )
+                }
+            }
+            .background(habitInk, pill)
+            .border(if (s.tier == 3) 2.dp else 0.dp, if (s.tier == 3) Color(0xFFFFC107) else Color.Transparent, pill)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .semantics { contentDescription = "${s.count} ${if (s.weekly) "week" else "day"} streak" },
+        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+    )
+}
+
+@Composable
+private fun HabitRow(h: Habit, color: Color, done: Boolean, weekCount: Int, streak: Logic.Streak, onToggle: () -> Unit) {
     val t = LocalJournalTheme.current
     val alpha by animateFloatAsState(if (done) 1f else 0.55f, tween(220), label = "alpha")
     val checkScale by animateFloatAsState(
@@ -228,7 +335,8 @@ private fun HabitRow(h: Habit, color: Color, done: Boolean, weekCount: Int, onTo
             .toggleable(done, role = Role.Checkbox) { punch = true; onToggle() }
             .semantics {
                 stateDescription = if (done) "done" else "not done"
-                if (weekly) contentDescription = "${h.title}, $weekCount of ${h.target} this week"
+                val run = if (streak.tier > 0) ", ${streak.count} ${if (streak.weekly) "week" else "day"} streak" else ""
+                contentDescription = h.title + (if (weekly) ", $weekCount of ${h.target} this week" else "") + run
             }
             .defaultMinSize(minHeight = 46.dp)
             .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -253,6 +361,7 @@ private fun HabitRow(h: Habit, color: Color, done: Boolean, weekCount: Int, onTo
             Text("$weekCount/${h.target} this week" + if (met) " ✓" else "", color = habitInk, fontSize = 12.sp,
                 fontWeight = if (met) FontWeight.Bold else FontWeight.Normal)
         }
+        Flames(streak)
     }
 }
 
@@ -263,7 +372,20 @@ private fun freqLabel(n: Int) = if (n == 7) "daily" else "$n×/week"
 @Composable
 private fun HabitEditor(vm: JournalViewModel) {
     val t = LocalJournalTheme.current
+    var reorder by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        JButton(if (reorder) "✎ Edit details" else "⇅ Reorder") { reorder = !reorder }
+        if (reorder) {
+            Muted("Drag ≡ to change the order within an area.")
+            Defaults.categories.forEach { cat ->
+                val hs = vm.journal.habits.filter { it.category == cat.key }
+                if (hs.isNotEmpty()) {
+                    Muted(cat.label)
+                    ReorderList(hs.map { ReorderItem(it.id, it.title, Color(cat.color)) }, vm::reorderHabits)
+                }
+            }
+            return@Column
+        }
         Muted("Rename, move or remove habits. Tap ✕ then “Sure?” to delete.")
         vm.journal.habits.forEach { h ->
             key(h.id) {
@@ -358,19 +480,28 @@ private fun DayCard(vm: JournalViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         SpacedRow {
-            Text("Weight (kg)", color = t.text)
+            val unit = vm.journal.weightUnit
+            // The text as typed. In pounds it can't be rebuilt from the stored kilograms mid-edit.
+            var typed by remember(vm.viewed, unit) { mutableStateOf(Logic.showWeight(e.weight, unit)) }
+            LaunchedEffect(e.weight) {
+                if (Logic.storeWeight(typed, unit) != e.weight) typed = Logic.showWeight(e.weight, unit)
+            }
+            Text("Weight ($unit)", color = t.text)
             JTextField(
-                e.weight,
+                typed,
                 { v ->
                     // Digits and one decimal point, stored as a string like the web version.
                     val clean = v.replace(',', '.').filter { it.isDigit() || it == '.' }
-                    if (clean.count { it == '.' } <= 1 && clean.length <= 6) vm.setWeight(clean)
+                    if (clean.count { it == '.' } <= 1 && clean.length <= 6) {
+                        typed = clean
+                        vm.setWeight(Logic.storeWeight(clean, unit))
+                    }
                 },
                 Modifier.width(120.dp),
-                placeholder = "e.g. 68.5",
+                placeholder = if (unit == "kg") "e.g. 68.5" else "e.g. 151",
                 keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
-            Muted("goal ${Defaults.WEIGHT_GOAL.toInt()}")
+            Muted("goal ${Logic.oneDp(Logic.fromKg(vm.journal.weightGoal, unit))}")
         }
         Spacer(Modifier.height(12.dp))
         JTextField(

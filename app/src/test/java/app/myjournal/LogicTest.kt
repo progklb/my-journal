@@ -95,4 +95,55 @@ class LogicTest {
     @Test(expected = IllegalArgumentException::class) fun rejectsNonJournal() {
         Journal.parse("""{"hello":1}""")
     }
+
+    @Test fun streakTiers() {
+        assertEquals(listOf(0, 1, 2, 3), listOf(2, 3, 7, 30).map { Logic.Streak(it, false).tier })
+        assertEquals(listOf(0, 1, 2, 3), listOf(1, 2, 4, 12).map { Logic.Streak(it, true).tier })
+    }
+
+    @Test fun perfectWeekNeedsEveryTarget() {
+        val hs = listOf(Habit("a", "health", "A", weekly = 1), Habit("b", "fin", "B", weekly = 2), Habit("c", "fin", "C", paused = true))
+        val sunday = LocalDate.of(2026, 12, 13)
+        assertTrue(Logic.perfectWeek(j("2026-12-07" to "a", "2026-12-08" to "b", "2026-12-13" to "b", habits = hs), sunday))
+        assertTrue(!Logic.perfectWeek(j("2026-12-07" to "a", "2026-12-06" to "b", "2026-12-13" to "b", habits = hs), sunday))
+        assertTrue(!Logic.perfectWeek(j(habits = emptyList()), sunday))
+    }
+
+    @Test fun needsAttentionOnlyWhenTightAndReachable() {
+        val hs = listOf(Habit("a", "fin", "A", weekly = 4))
+        val thursday = LocalDate.of(2026, 12, 10)
+        // 1 of 4 with Thu-Sun left: three needed in four days.
+        assertEquals(listOf(Logic.Attention(hs[0], 1, 4)), Logic.needsAttention(j("2026-12-07" to "a", habits = hs), thursday))
+        // Today already ticked leaves three days.
+        assertEquals(3, Logic.needsAttention(j("2026-12-10" to "a", habits = hs), thursday).single().daysLeft)
+        // Comfortable, met, or out of reach: no hint.
+        assertTrue(Logic.needsAttention(j("2026-12-07" to "a", "2026-12-08" to "a", habits = hs), thursday).isEmpty())
+        assertTrue(Logic.needsAttention(j(habits = hs), LocalDate.of(2026, 12, 11)).isEmpty())
+        assertTrue(Logic.needsAttention(j(habits = hs), LocalDate.of(2026, 12, 7)).isEmpty())
+    }
+
+    @Test fun goalPace() {
+        val g = Goal("s", "Saved", 10000, "m", 1000)
+        fun at(v: Long, day: Int) = Logic.pace(Journal(counters = mapOf("2026-12:s" to v)), g, LocalDate.of(2026, 12, day))
+        assertEquals(Logic.Pace(false, 7000, 21), at(3000, 10))
+        assertEquals(Logic.Pace(true, 8000, 21), at(2000, 10))
+        assertTrue(at(9000, 30)!!.behind)
+        assertEquals(null, at(10000, 10))
+    }
+
+    @Test fun weightUnits() {
+        assertEquals("150", Logic.showWeight(Logic.storeWeight("150", "lb"), "lb"))
+        assertEquals("68.50", Logic.storeWeight("68.50", "kg"))
+        assertEquals("", Logic.storeWeight(".", "lb"))
+        assertEquals("132.3", Logic.oneDp(Logic.fromKg(60.0, "lb")))
+    }
+
+    @Test fun reviewsAndWeightSettingsRoundTrip() {
+        val plain = Journal.parse("""{"d":{}}""").toJson()
+        assertTrue(!plain.has("r") && !plain.has("x"))
+        val a = Journal.parse("""{"d":{},"r":{"2026-12-07":{"b":"rd","f":"Sleep","x":true}},"x":{"wg":62.5,"wu":"lb"}}""")
+        assertEquals("Sleep", a.reviews["2026-12-07"]?.focus)
+        assertEquals(62.5, a.weightGoal, 0.0)
+        assertEquals(a, Journal.parse(a.toJson().toString()))
+    }
 }

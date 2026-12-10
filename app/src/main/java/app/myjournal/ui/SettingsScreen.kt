@@ -20,6 +20,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import app.myjournal.data.Logic
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -41,6 +50,7 @@ import java.time.LocalDate
 @Composable
 fun SettingsScreen(vm: JournalViewModel) {
     val context = LocalContext.current
+    val t = LocalJournalTheme.current
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching {
@@ -68,9 +78,30 @@ fun SettingsScreen(vm: JournalViewModel) {
             Heading("Theme")
             Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Themes.all.forEach { th -> ThemeSwatch(th, th.id == vm.themeId) { vm.setTheme(th.id) } }
+                Themes.all.forEach { th ->
+                    val picked = if (vm.followSystem) th.id == vm.darkThemeId || th.id == vm.lightThemeId else th.id == vm.themeId
+                    ThemeSwatch(th, picked, if (!vm.followSystem) "✓" else if (th.dark) "☾" else "☀") { vm.pickTheme(th) }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            SpacedRow(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(vm.followSystem, role = Role.Switch, onValueChange = vm::matchSystem)
+                    .padding(vertical = 6.dp),
+                gap = 12.dp,
+            ) {
+                Switch(vm.followSystem, onCheckedChange = null)
+                Column(Modifier.weight(1f)) {
+                    Text("Match my device's light or dark mode", color = t.text, fontSize = 15.sp)
+                    Muted(
+                        if (vm.followSystem) "Tap a dark theme for ☾ and a light one for ☀. The app switches between them."
+                        else "Pick one dark and one light theme, and the app switches with your device."
+                    )
+                }
             }
         }
+        WeightCard(vm)
         JCard {
             Heading("Backup & move devices")
             Spacer(Modifier.height(6.dp))
@@ -91,8 +122,44 @@ fun SettingsScreen(vm: JournalViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ThemeSwatch(th: JournalTheme, selected: Boolean, onPick: () -> Unit) {
+private fun WeightCard(vm: JournalViewModel) {
+    val unit = vm.journal.weightUnit
+    val goal = vm.journal.weightGoal
+    var text by remember(unit) { mutableStateOf(Logic.oneDp(Logic.fromKg(goal, unit))) }
+    // Picks up a goal changed elsewhere (an import) without disturbing typing.
+    LaunchedEffect(goal) {
+        val typed = text.toDoubleOrNull()?.let { Logic.toKg(it, unit) }
+        if (typed == null || kotlin.math.abs(typed - goal) > 0.1) text = Logic.oneDp(Logic.fromKg(goal, unit))
+    }
+    JCard {
+        Heading("Weight")
+        Spacer(Modifier.height(10.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            JTextField(
+                text,
+                { v ->
+                    val clean = v.replace(',', '.').filter { it.isDigit() || it == '.' }
+                    if (clean.count { it == '.' } <= 1 && clean.length <= 5) {
+                        text = clean
+                        clean.toDoubleOrNull()?.takeIf { it >= 1 }?.let { vm.chooseWeightGoal(Logic.toKg(it, unit)) }
+                    }
+                },
+                Modifier.width(140.dp), label = "Goal ($unit)",
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+            listOf("kg", "lb").forEach { u ->
+                JButton(u, Modifier.align(Alignment.CenterVertically), filled = unit == u, description = "Show weight in $u") { vm.chooseWeightUnit(u) }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Muted("Switching units converts what you see. Your entries stay the same.")
+    }
+}
+
+@Composable
+private fun ThemeSwatch(th: JournalTheme, selected: Boolean, mark: String, onPick: () -> Unit) {
     val t = LocalJournalTheme.current
     val scale by animateFloatAsState(if (selected) 1f else 0.96f, spring(Spring.DampingRatioMediumBouncy), label = "sw")
     val shape = RoundedCornerShape(th.radius.coerceAtLeast(6.dp))
@@ -111,7 +178,7 @@ private fun ThemeSwatch(th: JournalTheme, selected: Boolean, onPick: () -> Unit)
             listOf(th.accent, th.accent2, th.card, th.text).forEach {
                 Box(Modifier.size(16.dp).clip(CircleShape).background(it).border(1.dp, th.border, CircleShape))
             }
-            if (selected) Text("✓", color = th.accent, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 4.dp))
+            if (selected) Text(mark, color = th.accent, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 4.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(

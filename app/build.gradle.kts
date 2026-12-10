@@ -12,11 +12,15 @@ android {
         applicationId = "app.myjournal"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
     }
 
     buildTypes {
+        debug {
+            // -PidSuffix=.test installs beside the real app, so testing never touches its data.
+            (findProperty("idSuffix") as String?)?.let { applicationIdSuffix = it }
+        }
         release {
             isMinifyEnabled = false
             // Signed with the debug key so assembleRelease gives an APK you can

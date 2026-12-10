@@ -3,7 +3,11 @@ package app.myjournal.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.media.ExifInterface
 import android.net.Uri
 import android.util.LruCache
@@ -15,7 +19,12 @@ import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Weekly photos live in `files/snaps/` as downscaled JPEGs (longest side
@@ -92,6 +101,42 @@ class SnapStore(private val context: Context) {
         val bmp = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
         cache.put(key, bmp)
         return bmp
+    }
+
+    /** A titled grid of square-cropped photos, each with its week's date underneath. */
+    fun collage(title: String, items: List<Pair<LocalDate, String>>, bg: Int, ink: Int, accent: Int): Bitmap {
+        require(items.isNotEmpty()) { "there are no snaps that year" }
+        val cols = ceil(sqrt(items.size.toDouble())).toInt().coerceAtMost(8)
+        val rows = (items.size + cols - 1) / cols
+        val cell = if (cols <= 3) 640 else 360
+        val gap = 24
+        val label = 48
+        val head = 150
+        val out = Bitmap.createBitmap(gap + cols * (cell + gap), head + rows * (cell + label + gap) + gap, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(bg)
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 64f; typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) }
+        // One narrow column still has to fit the title.
+        while (text.measureText(title) > out.width - 2 * gap && text.textSize > 20f) text.textSize -= 2f
+        c.drawText(title, gap.toFloat(), 92f, text)
+        c.drawRect(gap.toFloat(), 112f, out.width * 0.5f, 120f, Paint().apply { color = accent })
+        text.textSize = 28f
+        val photo = Paint(Paint.FILTER_BITMAP_FLAG)
+        val fmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+        items.forEachIndexed { i, (day, file) ->
+            val x = gap + (i % cols) * (cell + gap)
+            val y = head + (i / cols) * (cell + label + gap)
+            val dst = Rect(x, y, x + cell, y + cell)
+            val b = load(file, cell)
+            if (b != null) {
+                val side = minOf(b.width, b.height)
+                val l = (b.width - side) / 2
+                val t = (b.height - side) / 2
+                c.drawBitmap(b, Rect(l, t, l + side, t + side), dst, photo)
+            }
+            c.drawText(day.format(fmt), x.toFloat(), (y + cell + 34).toFloat(), text)
+        }
+        return out
     }
 
     // ---- zip backup ------------------------------------------------------

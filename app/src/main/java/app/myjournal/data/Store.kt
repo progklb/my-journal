@@ -39,6 +39,16 @@ class Store(context: Context) {
         if (file.baseFile.renameTo(dest)) dest.name else null
     }.getOrNull()
 
+    var followSystem: Boolean
+        get() = prefs.getBoolean("followSystem", false)
+        set(v) = prefs.edit().putBoolean("followSystem", v).apply()
+    var darkThemeId: String
+        get() = prefs.getString("themeDark", "punk") ?: "punk"
+        set(v) = prefs.edit().putString("themeDark", v).apply()
+    var lightThemeId: String
+        get() = prefs.getString("themeLight", "bruise") ?: "bruise"
+        set(v) = prefs.edit().putString("themeLight", v).apply()
+
     var themeId: String
         get() = prefs.getString("theme", "punk") ?: "punk"
         set(v) = prefs.edit().putString("theme", v).apply()

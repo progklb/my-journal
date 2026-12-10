@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -115,6 +116,14 @@ private fun GoalCounter(vm: JournalViewModel, g: Goal) {
             }
             Spacer(Modifier.height(4.dp))
             ProgressBar((pc / 100).toFloat())
+            Logic.pace(vm.journal, g, vm.today)?.let { p ->
+                Text(
+                    (if (p.behind) "Behind pace" else "On track") + " · ${nf.format(p.toGo)} to go" +
+                        (if (p.behind) ", " + (if (p.daysLeft == 0) "last day" else if (p.daysLeft == 1) "1 day left" else "${p.daysLeft} days left") else ""),
+                    Modifier.padding(top = 2.dp),
+                    color = if (p.behind) t.accent2 else t.muted, fontSize = 12.sp,
+                )
+            }
         }
     }
 }
@@ -123,7 +132,20 @@ private fun GoalCounter(vm: JournalViewModel, g: Goal) {
 @Composable
 private fun GoalEditor(vm: JournalViewModel) {
     val t = LocalJournalTheme.current
+    var reorder by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        JButton(if (reorder) "✎ Edit details" else "⇅ Reorder") { reorder = !reorder }
+        if (reorder) {
+            Muted("Drag ≡ to change the order.")
+            listOf("m" to "This month", "y" to "This year").forEach { (p, title) ->
+                val gs = vm.journal.goals.filter { it.period == p }
+                if (gs.isNotEmpty()) {
+                    Muted(title)
+                    ReorderList(gs.map { ReorderItem(it.id, it.label) }, vm::reorderGoals)
+                }
+            }
+            return@Column
+        }
         Muted("Rename goals, set targets and choose monthly or yearly. Tap ✕ then “Sure?” to delete.")
         vm.journal.goals.forEach { g ->
             key(g.id) {

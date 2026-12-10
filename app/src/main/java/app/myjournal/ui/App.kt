@@ -57,6 +57,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -85,9 +86,9 @@ fun JournalApp(vm: JournalViewModel) {
     val t = LocalJournalTheme.current
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.toast) {
-        vm.toast?.let { snack.showSnackbar(it); vm.toast = null }
+        vm.toast?.let { snack.showSnackbar(it); if (vm.toast == it) vm.toast = null }
     }
-    BackHandler(enabled = vm.settingsOpen || vm.editing || vm.tab != Tab.Today) { vm.back() }
+    BackHandler(enabled = vm.settingsOpen || vm.snapsYear != null || vm.editing || vm.tab != Tab.Today) { vm.back() }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(t.bg)) {
         val compact = maxWidth < 600.dp
@@ -111,7 +112,7 @@ fun JournalApp(vm: JournalViewModel) {
                     val wide = maxWidth >= 700.dp
                     val scroll = rememberScrollState()
                     // Each screen starts at the top rather than inheriting the last one's scroll.
-                    LaunchedEffect(vm.tab, vm.settingsOpen) { scroll.animateScrollTo(0) }
+                    LaunchedEffect(vm.tab, vm.settingsOpen, vm.snapsYear) { scroll.animateScrollTo(0) }
                     Column(
                         Modifier
                             .widthIn(max = if (wide) 1280.dp else 760.dp)
@@ -121,7 +122,7 @@ fun JournalApp(vm: JournalViewModel) {
                     ) {
                         Header(vm, showGear = compact)
                         StorageBanner(vm.storageWarning)
-                        Content(vm, wide)
+                        CompositionLocalProvider(LocalPageScroll provides scroll) { Content(vm, wide) }
                         if (!vm.settingsOpen) Muted(
                             "Your entries are saved on this device only. Export a backup in Settings.",
                             Modifier.padding(top = 12.dp, bottom = 8.dp),
@@ -130,6 +131,7 @@ fun JournalApp(vm: JournalViewModel) {
                 }
             }
         }
+        CelebrationOverlay(vm.celebration) { vm.celebration = null }
     }
 }
 
@@ -179,11 +181,11 @@ private fun StorageBanner(message: String?) {
     }
 }
 
-private enum class Screen { Today, Goals, Trends, Settings }
+private enum class Screen { Today, Goals, Trends, Snaps, Settings }
 
 @Composable
 private fun Content(vm: JournalViewModel, wide: Boolean) {
-    val screen = if (vm.settingsOpen) Screen.Settings else Screen.valueOf(vm.tab.name)
+    val screen = if (vm.settingsOpen) Screen.Settings else if (vm.snapsYear != null) Screen.Snaps else Screen.valueOf(vm.tab.name)
     AnimatedContent(
         screen,
         transitionSpec = {
@@ -202,6 +204,7 @@ private fun Content(vm: JournalViewModel, wide: Boolean) {
             Screen.Today -> TodayScreen(vm, wide)
             Screen.Goals -> GoalsScreen(vm, wide)
             Screen.Trends -> TrendsScreen(vm, wide)
+            Screen.Snaps -> YearInSnaps(vm)
             Screen.Settings -> SettingsScreen(vm)
         }
     }

@@ -21,6 +21,12 @@ data class Journal(
     val goals: List<Goal> = Defaults.goals,
     /** Snap of the week, keyed by the Monday that starts the week. App-only: the web version ignores it. */
     val snaps: Map<String, Snap> = emptyMap(),
+    /** Sunday reviews, keyed by the Monday that starts the week. App-only, like [snaps]. */
+    val reviews: Map<String, Review> = emptyMap(),
+    /** Always in kilograms, whatever unit is shown. */
+    val weightGoal: Double = Defaults.WEIGHT_GOAL,
+    /** Display unit, "kg" or "lb". Weights themselves are stored in kilograms. */
+    val weightUnit: String = "kg",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("d", JSONObject().also { o -> days.forEach { (k, v) -> o.put(k, v.toJson()) } })
@@ -29,6 +35,10 @@ data class Journal(
         put("G", JSONArray().also { a -> goals.forEach { a.put(it.toJson()) } })
         // Only written when there are snaps, so data without photos stays byte-identical to the web format.
         if (snaps.isNotEmpty()) put("s", JSONObject().also { o -> snaps.forEach { (k, v) -> o.put(k, v.toJson()) } })
+        if (reviews.isNotEmpty()) put("r", JSONObject().also { o -> reviews.forEach { (k, v) -> o.put(k, v.toJson()) } })
+        if (weightGoal != Defaults.WEIGHT_GOAL || weightUnit != "kg") {
+            put("x", JSONObject().put("wg", weightGoal).put("wu", weightUnit))
+        }
     }
 
     companion object {
@@ -79,7 +89,18 @@ data class Journal(
                 }
             }
 
-            return Journal(d, g, habits, goals, snaps)
+            val reviews = LinkedHashMap<String, Review>()
+            o.optJSONObject("r")?.let { rj ->
+                for (k in rj.keys()) {
+                    require(DATE.matches(k)) { "Review key \"$k\" is not a YYYY-MM-DD date" }
+                    reviews[k] = Review.fromJson(rj.optJSONObject(k) ?: throw IllegalArgumentException("Review $k is not an object"))
+                }
+            }
+            val x = o.optJSONObject("x")
+            val goal = x?.optDouble("wg", Defaults.WEIGHT_GOAL)?.takeIf { it > 0 && it < 1000 } ?: Defaults.WEIGHT_GOAL
+            val unit = if (x?.optString("wu") == "lb") "lb" else "kg"
+
+            return Journal(d, g, habits, goals, snaps, reviews, goal, unit)
         }
 
         fun parse(text: String): Journal {
@@ -197,6 +218,15 @@ data class Snap(val file: String, val caption: String = "") {
             require(FILE.matches(f)) { "Snap file name \"$f\" isn't valid" }
             return Snap(f, o.optString("c", ""))
         }
+    }
+}
+
+/** A Sunday look back: the best habit (an id), next week's focus, and whether it's finished or skipped. */
+data class Review(val best: String = "", val focus: String = "", val closed: Boolean = false) {
+    fun toJson(): JSONObject = JSONObject().put("b", best).put("f", focus).put("x", closed)
+
+    companion object {
+        fun fromJson(o: JSONObject) = Review(o.optString("b", ""), o.optString("f", ""), o.optBoolean("x", false))
     }
 }
 

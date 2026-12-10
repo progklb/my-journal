@@ -251,14 +251,15 @@ private fun ByArea(vm: JournalViewModel, days: List<java.time.LocalDate>) {
     }
 }
 
-private fun kg(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
 
 @Composable
 private fun WeightChart(vm: JournalViewModel) {
     val t = LocalJournalTheme.current
-    val pts = remember(vm.journal.days) { Logic.weighIns(vm.journal) }
+    val unit = vm.journal.weightUnit
+    val goal = Logic.fromKg(vm.journal.weightGoal, unit)
+    val pts = remember(vm.journal.days, unit) { Logic.weighIns(vm.journal).map { it.first to Logic.fromKg(it.second, unit) } }
     JCard {
-        Heading("Weight (towards ${kg(Defaults.WEIGHT_GOAL)} kg)")
+        Heading("Weight (towards ${Logic.oneDp(goal)} $unit)")
         Spacer(Modifier.height(8.dp))
         if (pts.size < 2) {
             Muted("Log your weight on at least two days to see the trend.")
@@ -271,14 +272,14 @@ private fun WeightChart(vm: JournalViewModel) {
             draw.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
         }
         val values = pts.map { it.second }
-        val lo = minOf(Defaults.WEIGHT_GOAL, values.min()) - 1
-        val hi = values.max() + 1
+        val lo = minOf(goal, values.min()) - 1
+        val hi = maxOf(goal, values.max()) + 1
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             Canvas(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(4f)
-                    .semantics { contentDescription = "Weight chart, ${kg(values.first())} to ${kg(values.last())} kilograms" }
+                    .semantics { contentDescription = "Weight chart, ${Logic.oneDp(values.first())} to ${Logic.oneDp(values.last())} $unit" }
             ) {
                 val pad = 10.dp.toPx()
                 val w = size.width - pad * 2
@@ -286,7 +287,7 @@ private fun WeightChart(vm: JournalViewModel) {
                 fun x(i: Int) = pad + i * w / (values.size - 1)
                 fun y(v: Double) = (pad + h - (v - lo) / (hi - lo) * h).toFloat()
                 drawLine(
-                    t.muted, Offset(pad, y(Defaults.WEIGHT_GOAL)), Offset(size.width - pad, y(Defaults.WEIGHT_GOAL)),
+                    t.muted, Offset(pad, y(goal)), Offset(size.width - pad, y(goal)),
                     strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)),
                 )
                 val path = Path().apply {
@@ -304,6 +305,6 @@ private fun WeightChart(vm: JournalViewModel) {
                 }
             }
         }
-        Muted("${kg(values.first())} kg → ${kg(values.last())} kg (${values.size} weigh-ins)")
+        Muted("${Logic.oneDp(values.first())} $unit → ${Logic.oneDp(values.last())} $unit (${values.size} weigh-ins)")
     }
 }

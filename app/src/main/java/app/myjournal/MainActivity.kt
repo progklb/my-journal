@@ -7,19 +7,20 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import app.myjournal.ui.JournalApp
 import app.myjournal.ui.JournalThemeProvider
-import app.myjournal.ui.Themes
 
 class MainActivity : ComponentActivity() {
     private val vm: JournalViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        applyBars(Themes.byId(vm.themeId).dark)
         setContent {
-            val theme = Themes.byId(vm.themeId)
+            val theme = vm.activeTheme(isSystemInDarkTheme())
+            SideEffect { vm.currentTheme = theme }
             // Status and navigation bars are transparent over the app background;
             // only their icon colour follows the theme.
             LaunchedEffect(theme.dark) { applyBars(theme.dark) }

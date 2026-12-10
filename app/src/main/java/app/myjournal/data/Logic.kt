@@ -94,5 +94,84 @@ object Logic {
 
     fun goalValue(j: Journal, g: Goal, today: LocalDate) = j.counters[goalKey(g, today)] ?: 0L
 
+    // ---- streak flames ---------------------------------------------------
+
+    data class Streak(val count: Int, val weekly: Boolean) {
+        /** 0 none, 1 flame, 2 flames, 3 glowing badge. Weekly habits count weeks, so their steps are shorter. */
+        val tier: Int get() = if (weekly) tierOf(2, 4, 12) else tierOf(3, 7, 30)
+        private fun tierOf(a: Int, b: Int, c: Int) = when { count >= c -> 3; count >= b -> 2; count >= a -> 1; else -> 0 }
+    }
+
+    fun streak(j: Journal, h: Habit, day: LocalDate) =
+        if (h.target < 7) Streak(weeklyStreak(j, h, day), true) else Streak(dailyStreak(j, h.id, day), false)
+
+    // ---- weeks -----------------------------------------------------------
+
+    /** Every active habit met its target in the week containing [day]. */
+    fun perfectWeek(j: Journal, day: LocalDate): Boolean {
+        val a = active(j)
+        return a.isNotEmpty() && a.all { weekCount(j, it.id, day) >= it.target }
+    }
+
+    data class Attention(val habit: Habit, val count: Int, val daysLeft: Int)
+
+    /**
+     * Weekly habits that are still reachable but getting tight: every remaining day is
+     * needed, or there's one spare day and the week is past its midpoint. Targets that
+     * can no longer be met are left out, since nagging wouldn't help.
+     */
+    fun needsAttention(j: Journal, today: LocalDate): List<Attention> = active(j).filter { it.target < 7 }.mapNotNull { h ->
+        val count = weekCount(j, h.id, today)
+        val remaining = h.target - count
+        val daysLeft = 8 - today.dayOfWeek.value - (if (isDone(j, today, h.id)) 1 else 0)
+        val slack = daysLeft - remaining
+        if (remaining > 0 && (slack == 0 || (slack == 1 && daysLeft <= 4))) Attention(h, count, daysLeft) else null
+    }
+
+    /** The active habit that got closest to its target this week, for the review's suggestion. */
+    fun bestHabit(j: Journal, weekStart: LocalDate): Habit? = active(j)
+        .filter { weekCount(j, it.id, weekStart) > 0 }
+        .maxByOrNull { min(1.0, weekCount(j, it.id, weekStart).toDouble() / it.target) }
+
+    /** Snaps whose week starts in [year], oldest first. */
+    fun snapsIn(j: Journal, year: Int) = j.snaps.entries.filter { it.key.startsWith("$year-") }.sortedBy { it.key }
+
+    // ---- goal pacing -----------------------------------------------------
+
+    data class Pace(val behind: Boolean, val toGo: Long, val daysLeft: Int)
+
+    /**
+     * Compares progress with how much of the month or year has gone. Behind means at least
+     * one full step short of an even pace, or unfinished in the last 15% of the period.
+     * Null once the goal is met.
+     */
+    fun pace(j: Journal, g: Goal, today: LocalDate): Pace? {
+        val v = goalValue(j, g, today)
+        if (v >= g.target) return null
+        val day = if (g.monthly) today.dayOfMonth else today.dayOfYear
+        val len = if (g.monthly) today.lengthOfMonth() else today.lengthOfYear()
+        val elapsed = day.toDouble() / len
+        return Pace(v + g.step <= g.target * elapsed || elapsed >= 0.85, g.target - v, len - day)
+    }
+
+    // ---- weight units ----------------------------------------------------
+
+    private const val LB_PER_KG = 2.2046226218
+
+    fun fromKg(kg: Double, unit: String) = if (unit == "lb") kg * LB_PER_KG else kg
+    fun toKg(v: Double, unit: String) = if (unit == "lb") v / LB_PER_KG else v
+
+    /** One decimal at most, without a trailing ".0". */
+    fun oneDp(v: Double): String = String.format(java.util.Locale.US, "%.1f", v).removeSuffix(".0")
+
+    /** Stored kg text as shown in [unit]. Kilograms are shown exactly as typed. */
+    fun showWeight(kg: String, unit: String): String =
+        if (unit == "kg") kg else kg.toDoubleOrNull()?.let { oneDp(fromKg(it, unit)) }.orEmpty()
+
+    /** Typed text in [unit] as the kg string to store. */
+    fun storeWeight(text: String, unit: String): String =
+        if (unit == "kg") text
+        else text.toDoubleOrNull()?.let { String.format(java.util.Locale.US, "%.2f", toKg(it, unit)) }.orEmpty()
+
     fun newId(prefix: String) = prefix + java.lang.Long.toString(System.currentTimeMillis(), 36)
 }
