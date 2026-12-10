@@ -38,7 +38,7 @@ The screenshots use made-up demo data.
 
 ## Install
 
-Download `my-journal-0.1.apk` from the GitHub release and open it on your device.
+Download `my-journal-0.3.apk` from the GitHub release and open it on your device.
 You'll need to allow installs from that source. It runs on Android 8.0 (API 26) and up.
 
 ## What's in it
