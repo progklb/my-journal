@@ -27,6 +27,9 @@ data class Journal(
     val weightGoal: Double = Defaults.WEIGHT_GOAL,
     /** Display unit, "kg" or "lb". Weights themselves are stored in kilograms. */
     val weightUnit: String = "kg",
+    /** The Plan tab: a to-do list, and plans for particular days. App-only. */
+    val todos: List<PlanItem> = emptyList(),
+    val plans: List<PlanItem> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("d", JSONObject().also { o -> days.forEach { (k, v) -> o.put(k, v.toJson()) } })
@@ -35,6 +38,9 @@ data class Journal(
         put("G", JSONArray().also { a -> goals.forEach { a.put(it.toJson()) } })
         // Only written when there are snaps, so data without photos stays byte-identical to the web format.
         if (snaps.isNotEmpty()) put("s", JSONObject().also { o -> snaps.forEach { (k, v) -> o.put(k, v.toJson()) } })
+        if (todos.isNotEmpty() || plans.isNotEmpty()) put("p", JSONObject()
+            .put("t", JSONArray().also { a -> todos.forEach { a.put(it.toJson()) } })
+            .put("p", JSONArray().also { a -> plans.forEach { a.put(it.toJson()) } }))
         if (reviews.isNotEmpty()) put("r", JSONObject().also { o -> reviews.forEach { (k, v) -> o.put(k, v.toJson()) } })
         if (weightGoal != Defaults.WEIGHT_GOAL || weightUnit != "kg") {
             put("x", JSONObject().put("wg", weightGoal).put("wu", weightUnit))
@@ -100,7 +106,10 @@ data class Journal(
             val goal = x?.optDouble("wg", Defaults.WEIGHT_GOAL)?.takeIf { it > 0 && it < 1000 } ?: Defaults.WEIGHT_GOAL
             val unit = if (x?.optString("wu") == "lb") "lb" else "kg"
 
-            return Journal(d, g, habits, goals, snaps, reviews, goal, unit)
+            val pj = o.optJSONObject("p")
+            fun items(k: String) = pj?.optJSONArray(k)?.let { a -> (0 until a.length()).map { PlanItem.fromJson(a.getJSONArray(it)) } }.orEmpty()
+
+            return Journal(d, g, habits, goals, snaps, reviews, goal, unit, items("t"), items("p"))
         }
 
         fun parse(text: String): Journal {
@@ -115,7 +124,7 @@ data class Journal(
             return fromJson(o)
         }
 
-        private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
+        internal val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
     }
 }
 
@@ -236,6 +245,19 @@ data class Snap(val file: String, val caption: String = "") {
     }
 }
 
+/** A to-do (no date) or a plan for a day ([date] as YYYY-MM-DD). */
+data class PlanItem(val id: String, val text: String, val date: String = "", val done: Boolean = false) {
+    fun toJson(): JSONArray = JSONArray().put(id).put(text).put(date).put(done)
+
+    companion object {
+        fun fromJson(a: JSONArray): PlanItem {
+            val date = a.optString(2, "")
+            require(date.isEmpty() || Journal.DATE.matches(date)) { "Plan date \"$date\" is not a YYYY-MM-DD date" }
+            return PlanItem(a.optString(0), a.optString(1), date, a.optBoolean(3, false))
+        }
+    }
+}
+
 /** A Sunday look back: the best habit (an id), next week's focus, and whether it's finished or skipped. */
 data class Review(val best: String = "", val focus: String = "", val closed: Boolean = false) {
     fun toJson(): JSONObject = JSONObject().put("b", best).put("f", focus).put("x", closed)
@@ -291,5 +313,8 @@ object Defaults {
     )
 
     val moods = listOf("😞", "😕", "😐", "🙂", "😄")
+    /** Mood is picked as a colour; each logged day adds a leaf of that colour to the mood tree. */
+    val moodNames = listOf("Rough", "Low", "Okay", "Good", "Great")
+    val moodColors = listOf(0xFF6B7A99, 0xFF9B7FE0, 0xFFF2B33D, 0xFF5CC46A, 0xFFFF5FA2)
     const val WEIGHT_GOAL = 60.0
 }

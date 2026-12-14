@@ -63,6 +63,9 @@ You'll need to allow installs from that source. It runs on Android 8.0 (API 26) 
   in the app's private storage. The app needs no camera or storage permission: it
   uses the camera app and Android's photo picker. **Year in snaps** (from Trends) shows a
   whole year's photos and saves them as one collage picture.
+- **Plan**: a to-do list and tomorrow's plan. Tomorrow's items show on Today when the day comes.
+- **Mood tree** (Trends): mood is picked as a colour on Today, and each day adds a leaf in that
+  colour to a tree, for this month or this year.
 - **Goals**: monthly, quarterly and yearly counters, each showing whether it's on track or
   behind for the time left. ＋ New goal asks when it's due: every month, every year, by the end of a
   given year, or a given quarter. Yearly goals can be set for a particular year or repeat every year,

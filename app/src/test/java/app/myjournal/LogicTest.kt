@@ -167,4 +167,11 @@ class LogicTest {
         assertEquals(j.goals, back.goals)
         assertEquals(5, j.toJson().getJSONArray("G").getJSONArray(2).length())
     }
+
+    @Test fun planItemsRoundTripAndStayOptional() {
+        assertTrue(!Journal.parse("""{"d":{}}""").toJson().has("p"))
+        val j = Journal(todos = listOf(app.myjournal.data.PlanItem("t1", "Book MOT", done = true)),
+            plans = listOf(app.myjournal.data.PlanItem("p1", "Ride", "2026-12-15")))
+        assertEquals(j, Journal.parse(j.toJson().toString()))
+    }
 }

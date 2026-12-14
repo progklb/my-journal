@@ -11,6 +11,7 @@ import app.myjournal.data.Goal
 import app.myjournal.data.Habit
 import app.myjournal.data.Journal
 import app.myjournal.data.Logic
+import app.myjournal.data.PlanItem
 import app.myjournal.data.Review
 import app.myjournal.data.Snap
 import app.myjournal.data.SnapStore
@@ -35,7 +36,7 @@ data class Celebration(val kind: Kind, val title: String, val detail: String, va
     enum class Kind { Goal, PerfectWeek }
 }
 
-enum class Tab(val label: String) { Today("Today"), Goals("Goals"), Trends("Trends") }
+enum class Tab(val label: String) { Today("Today"), Goals("Goals"), Plan("Plan"), Trends("Trends") }
 
 /**
  * Holds the journal and all UI state that has to survive rotation (tab, viewed
@@ -253,6 +254,8 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
                         j.copy(
                             snaps = j.snaps.ifEmpty { cur.snaps },
                             reviews = j.reviews.ifEmpty { cur.reviews },
+                            todos = if (j.todos.isEmpty() && j.plans.isEmpty()) cur.todos else j.todos,
+                            plans = if (j.todos.isEmpty() && j.plans.isEmpty()) cur.plans else j.plans,
                             weightGoal = if (hasWeight) j.weightGoal else cur.weightGoal,
                             weightUnit = if (hasWeight) j.weightUnit else cur.weightUnit,
                         ) to 0
@@ -339,6 +342,23 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The theme on screen, so the collage matches it. Set by the activity. */
     var currentTheme: JournalTheme = Themes.byId(themeId)
+
+    // ---- plan tab --------------------------------------------------------
+
+    fun addTodo(text: String) {
+        if (text.isBlank()) return
+        journal = journal.copy(todos = journal.todos + PlanItem(Logic.newId("t"), text.trim())); save()
+    }
+    fun addPlan(text: String, date: LocalDate) {
+        if (text.isBlank()) return
+        journal = journal.copy(plans = journal.plans + PlanItem(Logic.newId("p"), text.trim(), date.key())); save()
+    }
+    private fun editItems(f: (PlanItem) -> PlanItem?) {
+        journal = journal.copy(todos = journal.todos.mapNotNull(f), plans = journal.plans.mapNotNull(f)); save()
+    }
+    fun toggleItem(id: String) = editItems { if (it.id == id) it.copy(done = !it.done) else it }
+    fun deleteItem(id: String) { armed = ""; editItems { if (it.id == id) null else it } }
+    fun clearDoneTodos() { journal = journal.copy(todos = journal.todos.filterNot { it.done }); save() }
 
     // ---- weekly review and weight settings -------------------------------
 

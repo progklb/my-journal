@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -211,13 +212,15 @@ private fun HeadsUp(vm: JournalViewModel) {
     val lastWeek = vm.weekKey(vm.viewed.minusWeeks(1))
     val focus = j.reviews[lastWeek]?.focus.orEmpty()
     val tight = if (vm.viewed == vm.today) Logic.needsAttention(j, vm.today) else emptyList()
-    if (focus.isBlank() && tight.isEmpty()) return
+    val planned = j.plans.filter { it.date == vm.viewed.key() && !it.done }
+    if (focus.isBlank() && tight.isEmpty() && planned.isEmpty()) return
     val shape = RoundedCornerShape(t.radius.coerceAtLeast(8.dp))
     Column(
         Modifier.fillMaxWidth().background(t.accent.copy(alpha = 0.12f), shape).border(1.dp, t.accent, shape).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (focus.isNotBlank()) Text("🎯 This week's focus: $focus", color = t.text, fontSize = 14.sp)
+        planned.forEach { Text("📌 Planned: ${it.text}", color = t.text, fontSize = 14.sp) }
         tight.forEach {
             val days = if (it.daysLeft == 1) "last day" else "${it.daysLeft} days left"
             Text("⏳ ${it.habit.title}: ${it.count}/${it.habit.target} this week, $days", color = t.text, fontSize = 14.sp)
@@ -450,30 +453,38 @@ private fun DayCard(vm: JournalViewModel) {
     val e = vm.journal.days[vm.viewed.key()] ?: DayEntry()
     JCard {
         Heading("How was today?")
+        Muted("Pick a colour. Each day adds a leaf in that colour to your mood tree on Trends.", Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Defaults.moods.forEachIndexed { i, m ->
+            Defaults.moodColors.forEachIndexed { i, c ->
                 val selected = e.mood == i + 1
+                val color = Color(c)
                 val scale by animateFloatAsState(
-                    if (selected) 1.3f else 1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMediumLow), label = "mood",
+                    if (selected) 1.18f else 1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMediumLow), label = "mood",
                 )
-                val rot by animateFloatAsState(if (selected) -8f else 0f, spring(Spring.DampingRatioHighBouncy), label = "moodRot")
-                Box(
+                val leaf by animateFloatAsState(if (selected) 1f else 0f, spring(Spring.DampingRatioHighBouncy), label = "moodLeaf")
+                Column(
                     Modifier
-                        .size(54.dp)
                         .clip(RoundedCornerShape(t.radius.coerceAtLeast(10.dp)))
-                        .border(2.dp, if (selected) t.accent else Color.Transparent, RoundedCornerShape(t.radius.coerceAtLeast(10.dp)))
-                        .background(if (selected) t.accent.copy(alpha = 0.15f) else Color.Transparent)
                         .toggleable(selected, role = Role.RadioButton) { vm.setMood(i + 1) }
-                        .semantics { contentDescription = "Mood ${i + 1} of 5" },
-                    contentAlignment = Alignment.Center,
+                        .semantics(mergeDescendants = true) { contentDescription = "Mood: ${Defaults.moodNames[i]}" }
+                        .padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    Box(
+                        Modifier
+                            .size(46.dp)
+                            .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (selected || e.mood == 0) 1f else 0.45f }
+                            .background(color, CircleShape)
+                            .border(3.dp, if (selected) t.text else Color.Transparent, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // A leaf sprouts on the picked colour: it's the one added to the tree on Trends.
+                        Text("🍃", fontSize = 20.sp, modifier = Modifier.graphicsLayer { scaleX = leaf; scaleY = leaf; rotationZ = (1 - leaf) * -90f })
+                    }
                     Text(
-                        m, fontSize = 24.sp,
-                        modifier = Modifier.graphicsLayer {
-                            scaleX = scale; scaleY = scale; rotationZ = rot
-                            alpha = if (selected || e.mood == 0) 1f else 0.5f
-                        },
+                        Defaults.moodNames[i], Modifier.padding(top = 4.dp), color = if (selected) t.text else t.muted, fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                     )
                 }
             }

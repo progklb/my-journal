@@ -41,6 +41,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -181,7 +182,7 @@ private fun StorageBanner(message: String?) {
     }
 }
 
-private enum class Screen { Today, Goals, Trends, Snaps, Settings }
+private enum class Screen { Today, Goals, Plan, Trends, Snaps, Settings }
 
 @Composable
 private fun Content(vm: JournalViewModel, wide: Boolean) {
@@ -203,6 +204,7 @@ private fun Content(vm: JournalViewModel, wide: Boolean) {
         when (s) {
             Screen.Today -> TodayScreen(vm, wide)
             Screen.Goals -> GoalsScreen(vm, wide)
+            Screen.Plan -> PlanScreen(vm, wide)
             Screen.Trends -> TrendsScreen(vm, wide)
             Screen.Snaps -> YearInSnaps(vm)
             Screen.Settings -> SettingsScreen(vm)
@@ -218,6 +220,7 @@ private fun TabIcon(tab: Tab, selected: Boolean) {
     when (tab) {
         Tab.Today -> Icon(Icons.Filled.DateRange, null, m)
         Tab.Goals -> Icon(Icons.Filled.Star, null, m)
+        Tab.Plan -> Icon(Icons.Filled.CheckCircle, null, m)
         Tab.Trends -> TrendsGlyph(m)
     }
 }

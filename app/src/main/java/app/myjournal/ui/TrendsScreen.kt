@@ -1,5 +1,6 @@
 package app.myjournal.ui
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -72,6 +73,7 @@ fun TrendsScreen(vm: JournalViewModel, wide: Boolean) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1.55f)) { HabitGrid(vm, days) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MoodTree(vm)
                     ByArea(vm, days)
                     WeightChart(vm)
                     SnapStrip(vm)
@@ -79,6 +81,7 @@ fun TrendsScreen(vm: JournalViewModel, wide: Boolean) {
             }
         } else {
             HabitGrid(vm, days)
+            MoodTree(vm)
             ByArea(vm, days)
             WeightChart(vm)
             SnapStrip(vm)
@@ -128,7 +131,10 @@ private fun Stats(vm: JournalViewModel, days: List<java.time.LocalDate>) {
         StatCard(Modifier.weight(1f), "completion") { CountUp(completion, "%") }
         StatCard(Modifier.weight(1f), "days logged") { CountUp(logged, "") }
         StatCard(Modifier.weight(1f), "avg mood") {
-            BigStat(if (mood == 0) "–" else Defaults.moods[mood - 1])
+            if (mood == 0) BigStat("–") else SpacedRow {
+                Box(Modifier.size(20.dp).background(Color(Defaults.moodColors[mood - 1]), CircleShape))
+                BigStat(Defaults.moodNames[mood - 1])
+            }
         }
     }
 }
@@ -222,7 +228,9 @@ private fun HabitGrid(vm: JournalViewModel, days: List<java.time.LocalDate>) {
                 Text("Mood", Modifier.width(NAME_W), color = t.text, fontSize = 13.sp)
                 days.forEach { d ->
                     val m = j.days[d.toString()]?.mood ?: 0
-                    Text(if (m in 1..5) Defaults.moods[m - 1] else "", Modifier.width(CELL), fontSize = 10.sp, textAlign = TextAlign.Center)
+                    Box(Modifier.width(CELL).height(CELL), contentAlignment = Alignment.Center) {
+                        if (m in 1..5) Box(Modifier.size(12.dp).background(Color(Defaults.moodColors[m - 1]), CircleShape))
+                    }
                 }
             }
         }

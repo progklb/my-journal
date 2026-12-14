@@ -46,11 +46,16 @@ import java.util.Locale
 
 /** A month at a glance: each day is tinted by how many habits were ticked. Tap one to open it. */
 @Composable
-fun CalendarDialog(vm: JournalViewModel, onClose: () -> Unit) {
+fun CalendarDialog(vm: JournalViewModel, onClose: () -> Unit) =
+    DatePickerDialog(vm, vm.viewed, showProgress = true, onPick = vm::viewDay, onClose = onClose)
+
+/** The same month grid, for choosing a date. [showProgress] tints days by habits ticked. */
+@Composable
+fun DatePickerDialog(vm: JournalViewModel, selected: LocalDate, showProgress: Boolean, onPick: (LocalDate) -> Unit, onClose: () -> Unit) {
     val t = LocalJournalTheme.current
     val shown = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
-    var month by remember { mutableStateOf(YearMonth.from(vm.viewed)) }
-    fun open(d: LocalDate) { vm.viewDay(d); onClose() }
+    var month by remember { mutableStateOf(YearMonth.from(selected)) }
+    fun open(d: LocalDate) { onPick(d); onClose() }
 
     Dialog(onDismissRequest = onClose) {
         JCard(Modifier.widthIn(max = 420.dp)) {
@@ -75,7 +80,7 @@ fun CalendarDialog(vm: JournalViewModel, onClose: () -> Unit) {
                     for (d in 0 until 7) {
                         val day = first.plusDays((w * 7 + d).toLong())
                         Box(Modifier.weight(1f).aspectRatio(1f)) {
-                            if (YearMonth.from(day) == month) DayCell(vm, day) { open(day) }
+                            if (YearMonth.from(day) == month) DayCell(vm, day, selected, showProgress) { open(day) }
                         }
                     }
                 }
@@ -91,10 +96,10 @@ fun CalendarDialog(vm: JournalViewModel, onClose: () -> Unit) {
 }
 
 @Composable
-private fun DayCell(vm: JournalViewModel, day: LocalDate, onClick: () -> Unit) {
+private fun DayCell(vm: JournalViewModel, day: LocalDate, selectedDay: LocalDate, showProgress: Boolean, onClick: () -> Unit) {
     val t = LocalJournalTheme.current
-    val p = Logic.todayProgress(vm.journal, day)
-    val isSelected = day == vm.viewed
+    val p = if (showProgress) Logic.todayProgress(vm.journal, day) else Logic.TodayProgress(0, 0)
+    val isSelected = day == selectedDay
     val shape = RoundedCornerShape(t.radius.coerceAtLeast(6.dp))
     Box(
         Modifier
@@ -107,7 +112,7 @@ private fun DayCell(vm: JournalViewModel, day: LocalDate, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 selected = isSelected
-                contentDescription = "$day, ${p.percent} percent"
+                contentDescription = if (showProgress) "$day, ${p.percent} percent" else day.toString()
             },
         contentAlignment = Alignment.Center,
     ) {

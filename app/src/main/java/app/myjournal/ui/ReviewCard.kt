@@ -62,7 +62,7 @@ fun ReviewCard(vm: JournalViewModel) {
                     val perfect = days.count { Logic.todayProgress(j, it).percent == 100 }
                     Muted(
                         "${Logic.completion(j, active, days)}% of habits done" +
-                            (if (mood > 0) ", average mood ${Defaults.moods[mood - 1]}" else "") +
+                            (if (mood > 0) ", mostly ${Defaults.moodNames[mood - 1].lowercase()}" else "") +
                             (if (perfect > 0) ", $perfect full ${if (perfect == 1) "day" else "days"}" else "") + "."
                     )
                     val t = LocalJournalTheme.current

@@ -207,9 +207,11 @@ fun JTextField(
     minLines: Int = 1,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     label: String? = null,
+    actions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
 ) {
     val t = LocalJournalTheme.current
     OutlinedTextField(
+        keyboardActions = actions,
         value = value,
         onValueChange = onChange,
         modifier = modifier,
