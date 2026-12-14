@@ -40,7 +40,15 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myjournal.JournalViewModel
+import app.myjournal.data.Logic
 import app.myjournal.data.PlanItem
+import app.myjournal.data.Prompt
+import app.myjournal.data.Prompts
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import java.time.DayOfWeek
+import java.time.YearMonth
 import app.myjournal.data.key
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -53,12 +61,98 @@ private val dayName = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefau
  */
 @Composable
 fun PlanScreen(vm: JournalViewModel, wide: Boolean) {
-    if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) { TodoCard(vm) }
-        Column(Modifier.weight(1f)) { TomorrowCard(vm) }
-    } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TodoCard(vm)
-        TomorrowCard(vm)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (wide) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) { TodoCard(vm) }
+                Column(Modifier.weight(1f)) { TomorrowCard(vm) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) { BrainDumpCard(vm) }
+                Column(Modifier.weight(1f)) { MonthReviewCard(vm) }
+            }
+        } else {
+            TodoCard(vm)
+            TomorrowCard(vm)
+            BrainDumpCard(vm)
+            MonthReviewCard(vm)
+        }
+    }
+}
+
+private val weekDay = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+private val monthName = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+
+/** Sunday's brain dump. It opens on this week; ‹ › look back at earlier ones. */
+@Composable
+private fun BrainDumpCard(vm: JournalViewModel) {
+    var back by rememberSaveable { mutableIntStateOf(0) }
+    val start = Logic.weekStart(vm.today).minusWeeks(back.toLong())
+    val sunday = start.plusDays(6)
+    val week = start.key()
+    val answers = vm.journal.brainDumps[week].orEmpty()
+    PromptCard(
+        title = "Sunday brain dump",
+        period = if (back == 0) "This week · Sunday ${sunday.format(weekDay)}" else "Week of ${start.format(weekDay)}",
+        intro = if (vm.today.dayOfWeek == DayOfWeek.SUNDAY && back == 0) "It's Sunday: empty your head before the new week."
+        else "Best done on Sunday, but it's here whenever you need it.",
+        prompts = Prompts.brainDump, answers = answers,
+        onBack = { back++ }, onForward = if (back > 0) ({ back-- }) else null,
+    ) { p, v -> vm.setBrainDump(week, p, v) }
+}
+
+/** The month review. In the first three days of a month it opens on the month just gone. */
+@Composable
+private fun MonthReviewCard(vm: JournalViewModel) {
+    val default = if (vm.today.dayOfMonth <= 3) 1 else 0
+    var back by rememberSaveable { mutableIntStateOf(default) }
+    val month = YearMonth.from(vm.today).minusMonths(back.toLong())
+    val key = month.toString()
+    val left = vm.today.lengthOfMonth() - vm.today.dayOfMonth
+    PromptCard(
+        title = "Month review",
+        period = month.format(monthName),
+        intro = when {
+            back == 0 && left <= 2 -> "The month's nearly done. Time to look back."
+            back == 0 -> "Fill it in at the end of the month ($left days to go)."
+            else -> "Looking back at ${month.format(monthName)}."
+        },
+        prompts = Prompts.monthReview, answers = vm.journal.monthReviews[key].orEmpty(),
+        onBack = { back++ }, onForward = if (back > 0) ({ back-- }) else null,
+    ) { p, v -> vm.setMonthReview(key, p, v) }
+}
+
+@Composable
+private fun PromptCard(
+    title: String, period: String, intro: String,
+    prompts: List<Prompt>, answers: Map<String, String>,
+    onBack: () -> Unit, onForward: (() -> Unit)?,
+    onAnswer: (String, String) -> Unit,
+) {
+    val t = LocalJournalTheme.current
+    val done = prompts.count { answers[it.id].orEmpty().isNotBlank() }
+    JCard(Modifier.animateContentSize()) {
+        SpacedRow {
+            Heading(title, Modifier.weight(1f))
+            Muted("$done/${prompts.size}")
+        }
+        Spacer(Modifier.height(6.dp))
+        SpacedRow {
+            JButton("‹", description = "Earlier", textSize = 20.sp, onClick = onBack)
+            Text(period, Modifier.weight(1f), color = t.text, fontSize = 15.sp, textAlign = TextAlign.Center)
+            if (onForward != null) JButton("›", description = "Later", textSize = 20.sp, onClick = onForward)
+            else Spacer(Modifier.size(48.dp))
+        }
+        Muted(intro, Modifier.padding(vertical = 6.dp))
+        prompts.forEach { p ->
+            key(period, p.id) {
+                Text(p.text, Modifier.padding(top = 8.dp, bottom = 4.dp), color = t.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                JTextField(
+                    answers[p.id].orEmpty(), { onAnswer(p.id, it) }, Modifier.fillMaxWidth(),
+                    placeholder = p.hint, singleLine = false, minLines = 3,
+                )
+            }
+        }
     }
 }
 

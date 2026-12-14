@@ -174,4 +174,11 @@ class LogicTest {
             plans = listOf(app.myjournal.data.PlanItem("p1", "Ride", "2026-12-15")))
         assertEquals(j, Journal.parse(j.toJson().toString()))
     }
+
+    @Test fun promptAnswersRoundTripAndDropBlanks() {
+        val j = Journal(brainDumps = mapOf("2026-12-14" to mapOf("mind" to "Lots")), monthReviews = mapOf("2026-12" to mapOf("high" to "Enduro")))
+        assertEquals(j, Journal.parse(j.toJson().toString()))
+        val blank = Journal(brainDumps = mapOf("2026-12-14" to mapOf("mind" to " ")))
+        assertTrue(!blank.toJson().has("b"))
+    }
 }

@@ -30,6 +30,10 @@ data class Journal(
     /** The Plan tab: a to-do list, and plans for particular days. App-only. */
     val todos: List<PlanItem> = emptyList(),
     val plans: List<PlanItem> = emptyList(),
+    /** Sunday brain dumps keyed by the week's Monday, then prompt id → answer. App-only. */
+    val brainDumps: Map<String, Map<String, String>> = emptyMap(),
+    /** Month reviews keyed "YYYY-MM", then prompt id → answer. App-only. */
+    val monthReviews: Map<String, Map<String, String>> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("d", JSONObject().also { o -> days.forEach { (k, v) -> o.put(k, v.toJson()) } })
@@ -41,6 +45,11 @@ data class Journal(
         if (todos.isNotEmpty() || plans.isNotEmpty()) put("p", JSONObject()
             .put("t", JSONArray().also { a -> todos.forEach { a.put(it.toJson()) } })
             .put("p", JSONArray().also { a -> plans.forEach { a.put(it.toJson()) } }))
+        fun answers(m: Map<String, Map<String, String>>) = JSONObject().also { o ->
+            m.forEach { (k, a) -> if (a.values.any { it.isNotBlank() }) o.put(k, JSONObject(a.filterValues { it.isNotBlank() })) }
+        }
+        answers(brainDumps).takeIf { it.length() > 0 }?.let { put("b", it) }
+        answers(monthReviews).takeIf { it.length() > 0 }?.let { put("mr", it) }
         if (reviews.isNotEmpty()) put("r", JSONObject().also { o -> reviews.forEach { (k, v) -> o.put(k, v.toJson()) } })
         if (weightGoal != Defaults.WEIGHT_GOAL || weightUnit != "kg") {
             put("x", JSONObject().put("wg", weightGoal).put("wu", weightUnit))
@@ -109,7 +118,14 @@ data class Journal(
             val pj = o.optJSONObject("p")
             fun items(k: String) = pj?.optJSONArray(k)?.let { a -> (0 until a.length()).map { PlanItem.fromJson(a.getJSONArray(it)) } }.orEmpty()
 
-            return Journal(d, g, habits, goals, snaps, reviews, goal, unit, items("t"), items("p"))
+            fun answers(k: String): Map<String, Map<String, String>> = o.optJSONObject(k)?.let { m ->
+                m.keys().asSequence().associateWith { p ->
+                    val a = m.optJSONObject(p) ?: throw IllegalArgumentException("\"$k\" entry $p is not an object")
+                    a.keys().asSequence().associateWith { a.optString(it) }
+                }
+            }.orEmpty()
+
+            return Journal(d, g, habits, goals, snaps, reviews, goal, unit, items("t"), items("p"), answers("b"), answers("mr"))
         }
 
         fun parse(text: String): Journal {

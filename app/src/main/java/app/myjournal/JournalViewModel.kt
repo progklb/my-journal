@@ -256,6 +256,8 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
                             reviews = j.reviews.ifEmpty { cur.reviews },
                             todos = if (j.todos.isEmpty() && j.plans.isEmpty()) cur.todos else j.todos,
                             plans = if (j.todos.isEmpty() && j.plans.isEmpty()) cur.plans else j.plans,
+                            brainDumps = j.brainDumps.ifEmpty { cur.brainDumps },
+                            monthReviews = j.monthReviews.ifEmpty { cur.monthReviews },
                             weightGoal = if (hasWeight) j.weightGoal else cur.weightGoal,
                             weightUnit = if (hasWeight) j.weightUnit else cur.weightUnit,
                         ) to 0
@@ -358,6 +360,17 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun toggleItem(id: String) = editItems { if (it.id == id) it.copy(done = !it.done) else it }
     fun deleteItem(id: String) { armed = ""; editItems { if (it.id == id) null else it } }
+    /** [week] is its Monday's key. */
+    fun setBrainDump(week: String, prompt: String, text: String) {
+        journal = journal.copy(brainDumps = journal.brainDumps.withAnswer(week, prompt, text)); save()
+    }
+    /** [month] is "YYYY-MM". */
+    fun setMonthReview(month: String, prompt: String, text: String) {
+        journal = journal.copy(monthReviews = journal.monthReviews.withAnswer(month, prompt, text)); save()
+    }
+    private fun Map<String, Map<String, String>>.withAnswer(k: String, p: String, v: String) =
+        LinkedHashMap(this).apply { put(k, (get(k) ?: emptyMap()) + (p to v)) }
+
     fun clearDoneTodos() { journal = journal.copy(todos = journal.todos.filterNot { it.done }); save() }
 
     // ---- weekly review and weight settings -------------------------------

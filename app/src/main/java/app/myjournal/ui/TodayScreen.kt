@@ -213,7 +213,13 @@ private fun HeadsUp(vm: JournalViewModel) {
     val focus = j.reviews[lastWeek]?.focus.orEmpty()
     val tight = if (vm.viewed == vm.today) Logic.needsAttention(j, vm.today) else emptyList()
     val planned = j.plans.filter { it.date == vm.viewed.key() && !it.done }
-    if (focus.isBlank() && tight.isEmpty() && planned.isEmpty()) return
+    val onToday = vm.viewed == vm.today
+    val dumpDue = onToday && vm.today.dayOfWeek == java.time.DayOfWeek.SUNDAY &&
+        j.brainDumps[vm.weekKey(vm.today)].orEmpty().values.none { it.isNotBlank() }
+    val reviewMonth = java.time.YearMonth.from(vm.today).let { if (vm.today.dayOfMonth <= 3) it.minusMonths(1) else it }
+    val reviewDue = onToday && (vm.today.dayOfMonth <= 3 || vm.today.lengthOfMonth() - vm.today.dayOfMonth <= 2) &&
+        j.monthReviews[reviewMonth.toString()].orEmpty().values.none { it.isNotBlank() }
+    if (focus.isBlank() && tight.isEmpty() && planned.isEmpty() && !dumpDue && !reviewDue) return
     val shape = RoundedCornerShape(t.radius.coerceAtLeast(8.dp))
     Column(
         Modifier.fillMaxWidth().background(t.accent.copy(alpha = 0.12f), shape).border(1.dp, t.accent, shape).padding(10.dp),
@@ -221,6 +227,9 @@ private fun HeadsUp(vm: JournalViewModel) {
     ) {
         if (focus.isNotBlank()) Text("🎯 This week's focus: $focus", color = t.text, fontSize = 14.sp)
         planned.forEach { Text("📌 Planned: ${it.text}", color = t.text, fontSize = 14.sp) }
+        if (dumpDue) Text("🧠 It's Sunday: time for a brain dump (Plan tab)", Modifier.clickable { vm.selectTab(app.myjournal.Tab.Plan) }, color = t.accent, fontSize = 14.sp)
+        if (reviewDue) Text("🗓 Month review for ${reviewMonth.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} is ready (Plan tab)",
+            Modifier.clickable { vm.selectTab(app.myjournal.Tab.Plan) }, color = t.accent, fontSize = 14.sp)
         tight.forEach {
             val days = if (it.daysLeft == 1) "last day" else "${it.daysLeft} days left"
             Text("⏳ ${it.habit.title}: ${it.count}/${it.habit.target} this week, $days", color = t.text, fontSize = 14.sp)
