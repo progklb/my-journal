@@ -14,21 +14,21 @@ offline and has no INTERNET permission.
 
 | Today | Trends |
 |---|---|
-| ![Today on tablet](docs/screenshots/tablet-today.png) | ![Trends on tablet](docs/screenshots/tablet-trends.png) |
+| ![Today on tablet](releases/0.1/screenshots/tablet-today.png) | ![Trends on tablet](releases/0.1/screenshots/tablet-trends.png) |
 
 | Goals | Settings and themes |
 |---|---|
-| ![Goals on tablet](docs/screenshots/tablet-goals.png) | ![Settings on tablet](docs/screenshots/tablet-settings.png) |
+| ![Goals on tablet](releases/0.1/screenshots/tablet-goals.png) | ![Settings on tablet](releases/0.1/screenshots/tablet-settings.png) |
 
 | Perfect week | Goals by year and quarter |
 |---|---|
-| ![Perfect week celebration](docs/screenshots/tablet-perfect-week.png) | ![Goals for later years](docs/screenshots/tablet-goals-years.png) |
+| ![Perfect week celebration](releases/0.3/screenshots/tablet-perfect-week.png) | ![Goals for later years](releases/0.4/screenshots/tablet-goals-years.png) |
 
 **Phone**
 
 | Today | Trends | Bubblegum Bruise theme |
 |---|---|---|
-| <img src="docs/screenshots/phone-today.png" width="260" alt="Today on phone"> | <img src="docs/screenshots/phone-trends.png" width="260" alt="Trends on phone"> | <img src="docs/screenshots/phone-today-bubblegum.png" width="260" alt="Light theme on phone"> |
+| <img src="releases/0.1/screenshots/phone-today.png" width="260" alt="Today on phone"> | <img src="releases/0.1/screenshots/phone-trends.png" width="260" alt="Trends on phone"> | <img src="releases/0.1/screenshots/phone-today-bubblegum.png" width="260" alt="Light theme on phone"> |
 
 The screenshots use made-up demo data.
 

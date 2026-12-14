@@ -4,7 +4,7 @@ A new Plan page, a mood tree that grows a leaf for every day, and goals you can 
 
 ## Download
 
-**`my-journal-0.4.apk`** (attached below). It runs on Android 8.0 or newer. It installs over v0.1 or v0.3
+**`my-journal-0.4.apk`** (in this folder). It runs on Android 8.0 or newer. It installs over v0.1 or v0.3
 and keeps your data.
 
 ## What's new
@@ -56,3 +56,44 @@ and keeps your data.
 
 ## Known limitations
 - This APK is signed with a development key and is meant for sideloading. It isn't a Play Store build.
+
+## Screenshots
+
+Saved in [`screenshots/`](screenshots/), using sample data.
+
+**Plan page with the week strip**
+
+![Plan page with the week strip](screenshots/tablet-plan-week.png)
+
+**Brain dump lines into to-dos**
+
+![Brain dump lines into to-dos](screenshots/tablet-brain-dump-to-todos.png)
+
+**The colour mood picker**
+
+![The colour mood picker](screenshots/tablet-mood-picker.png)
+
+**The mood tree on Trends**
+
+![The mood tree on Trends](screenshots/tablet-mood-tree.png)
+
+**Goals by year**
+
+![Goals by year](screenshots/tablet-goals-years.png)
+
+**A goal's why and steps**
+
+![A goal's why and steps](screenshots/tablet-goal-steps.png)
+
+**This week's focus on Today**
+
+![This week's focus on Today](screenshots/tablet-week-focus.png)
+
+**Goal history**
+
+![Goal history](screenshots/tablet-goal-history.png)
+
+**The first Plan page**
+
+![The first Plan page](screenshots/tablet-plan.png)
+

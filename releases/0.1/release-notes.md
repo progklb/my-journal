@@ -6,7 +6,7 @@ on phones too.
 
 ## Download
 
-**`my-journal-0.1.apk`** (attached below). It runs on Android 8.0 or newer.
+**`my-journal-0.1.apk`** (in this folder). It runs on Android 8.0 or newer.
 
 To install, open the APK on your device and allow installs from your browser or file manager when
 Android asks. Updates to later versions will install over the top and keep your data.
@@ -51,3 +51,36 @@ Android asks. Updates to later versions will install over the top and keep your 
 - There's no screen yet for viewing past months' goal counts. They're stored but not shown.
 - Entries from the hosted web version don't carry over automatically. That page needs an export
   button first; then you can import the file here.
+
+## Screenshots
+
+Saved in [`screenshots/`](screenshots/), using sample data.
+
+**Today**
+
+![Today](screenshots/tablet-today.png)
+
+**Trends**
+
+![Trends](screenshots/tablet-trends.png)
+
+**Goals**
+
+![Goals](screenshots/tablet-goals.png)
+
+**Settings**
+
+![Settings](screenshots/tablet-settings.png)
+
+**Today on a phone**
+
+![Today on a phone](screenshots/phone-today.png)
+
+**Trends on a phone**
+
+![Trends on a phone](screenshots/phone-trends.png)
+
+**Light theme on a phone**
+
+![Light theme on a phone](screenshots/phone-today-bubblegum.png)
+

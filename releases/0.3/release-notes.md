@@ -5,7 +5,7 @@ of everyday improvements. It also includes v0.2, which wasn't released separatel
 
 ## Download
 
-**`my-journal-0.3.apk`** (attached below). It runs on Android 8.0 or newer.
+**`my-journal-0.3.apk`** (in this folder). It runs on Android 8.0 or newer.
 
 To install, open the APK on your device and allow installs from your browser or file manager when
 Android asks. If you already have v0.1, it installs over the top and keeps your data.
@@ -39,3 +39,20 @@ Android asks. If you already have v0.1, it installs over the top and keeps your 
 - This APK is signed with a development key and is meant for sideloading. It isn't a Play Store build.
 - There's no screen yet for viewing past months' goal counts. They're stored but not shown.
 - The plain JSON export doesn't include photos. Use "With photos" to back those up.
+
+## Screenshots
+
+Saved in [`screenshots/`](screenshots/), using sample data.
+
+**Snap of the week**
+
+![Snap of the week](screenshots/tablet-snap.png)
+
+**Year in snaps**
+
+![Year in snaps](screenshots/tablet-year-in-snaps.png)
+
+**Perfect week celebration**
+
+![Perfect week celebration](screenshots/tablet-perfect-week.png)
+
