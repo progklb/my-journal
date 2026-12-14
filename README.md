@@ -104,6 +104,12 @@ monospace shouty headings and thick borders.
 Edge-to-edge is on, and the system bar icons follow each theme's light or dark mode.
 Force-dark is off.
 
+## Releases
+
+Each version has its own folder in [`releases/`](releases/), such as `releases/0.4/`. It holds
+`release-notes.md`, that version's `screenshots/` and, on the build machine, `my-journal-<version>.apk`
+(APKs aren't committed). A new release copies `app-release.apk` there under that name.
+
 ## Build
 
 Needs JDK 17 and the Android SDK (`local.properties` → `sdk.dir`).
