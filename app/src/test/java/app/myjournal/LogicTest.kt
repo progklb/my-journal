@@ -194,4 +194,18 @@ class LogicTest {
         assertEquals(j, Journal.parse(j.toJson().toString()))
         assertEquals(4, Journal(todos = listOf(app.myjournal.data.PlanItem("t", "x"))).toJson().getJSONObject("p").getJSONArray("t").getJSONArray(0).length())
     }
+
+    @Test fun goalExtrasFocusAndHistory() {
+        val g = app.myjournal.data.Goal("bk", "Books", 2, "m", 1)
+        val j = Journal(
+            goals = listOf(g),
+            counters = mapOf("2026-10:bk" to 3L, "2026-12:bk" to 1L),
+            goalExtras = mapOf("bk" to app.myjournal.data.GoalExtra("Read more", listOf(app.myjournal.data.PlanItem("s1", "Pick a book", done = true)))),
+            focus = mapOf("2026-12-14" to listOf("bk")),
+        )
+        assertEquals(j, Journal.parse(j.toJson().toString()))
+        val h = Logic.goalHistory(j, g, LocalDate.of(2026, 12, 14))
+        assertEquals(listOf(true, false), h.map { it.hit })
+        assertEquals(listOf(3L, 0L), h.map { it.value })
+    }
 }

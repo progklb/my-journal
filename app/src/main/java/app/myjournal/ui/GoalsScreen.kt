@@ -40,6 +40,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myjournal.JournalViewModel
 import app.myjournal.data.Goal
+import app.myjournal.data.GoalExtra
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
 import app.myjournal.data.Logic
 import java.text.NumberFormat
 import androidx.compose.ui.Alignment
@@ -154,6 +160,7 @@ private fun GoalBoard(vm: JournalViewModel, wide: Boolean) {
             }
         }
         PlanAhead(vm)
+        GoalHistory(vm)
         if (past.isNotEmpty()) FoldCard(vm, "Earlier", past) {
             past.sortedByDescending { Logic.goalSpan(it, today).first }.forEach { g ->
                 key(g.id) {
@@ -256,7 +263,7 @@ private fun GoalsByPeriod(vm: JournalViewModel, gs: List<Goal>, wide: Boolean) {
 }
 
 @Composable
-private fun FoldCard(vm: JournalViewModel, title: String, gs: List<Goal>, content: @Composable () -> Unit) {
+private fun FoldCard(vm: JournalViewModel, title: String, gs: List<Goal>, summary: String? = null, content: @Composable () -> Unit) {
     val t = LocalJournalTheme.current
     var open by rememberSaveable(title) { mutableStateOf(false) }
     val done = gs.count { Logic.goalValue(vm.journal, it, vm.today) >= it.target }
@@ -272,7 +279,7 @@ private fun FoldCard(vm: JournalViewModel, title: String, gs: List<Goal>, conten
         ) {
             Text("›", Modifier.graphicsLayer { rotationZ = turn }, color = t.muted, fontSize = 20.sp)
             Heading(title, Modifier.weight(1f))
-            Muted("${gs.size} ${if (gs.size == 1) "goal" else "goals"}" + if (done > 0) " · $done done" else "")
+            Muted(summary ?: ("${gs.size} ${if (gs.size == 1) "goal" else "goals"}" + if (done > 0) " · $done done" else ""))
         }
         AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column(Modifier.padding(top = 10.dp)) { content() }
@@ -281,11 +288,15 @@ private fun FoldCard(vm: JournalViewModel, title: String, gs: List<Goal>, conten
 }
 
 @Composable
-private fun GoalCounter(vm: JournalViewModel, g: Goal) {
+internal fun GoalCounter(vm: JournalViewModel, g: Goal, details: Boolean = true) {
     val t = LocalJournalTheme.current
+    var open by rememberSaveable(g.id) { mutableStateOf(false) }
+    val extra = vm.journal.goalExtras[g.id] ?: GoalExtra()
+    val pinned = g.id in vm.journal.focus[vm.focusWeek].orEmpty()
     val v = Logic.goalValue(vm.journal, g, vm.today)
     val pc = (v * 100.0 / g.target).coerceAtMost(100.0)
-    SpacedRow(Modifier.padding(bottom = 12.dp), gap = 10.dp) {
+    Column(Modifier.padding(bottom = 12.dp)) {
+    SpacedRow(gap = 10.dp) {
         JButton("−", textSize = 20.sp, description = "Decrease ${g.label} by ${nf.format(g.step)}") { vm.bump(g, -1) }
         JButton("+", textSize = 20.sp, description = "Increase ${g.label} by ${nf.format(g.step)}") { vm.bump(g, 1) }
         Column(Modifier.weight(1f)) {
@@ -319,7 +330,94 @@ private fun GoalCounter(vm: JournalViewModel, g: Goal) {
                     color = if (p.behind) t.accent2 else t.muted, fontSize = 12.sp,
                 )
             }
+            if (extra.why.isNotBlank()) Text("Why: " + extra.why, Modifier.padding(top = 2.dp), color = t.muted, fontSize = 12.sp, fontStyle = FontStyle.Italic)
+            val bits = listOfNotNull(
+                "📌 Focus this week".takeIf { pinned && details },
+                extra.steps.takeIf { it.isNotEmpty() }?.let { s -> "${s.count { it.done }}/${s.size} steps" },
+            )
+            if (details) Text(
+                (bits + if (open) "▾ Hide" else if (bits.isEmpty()) "▸ Add a why, steps or focus" else "▸ Details").joinToString("  ·  "),
+                Modifier
+                    .padding(top = 2.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClickLabel = if (open) "Hide details" else "Show details") { open = !open }
+                    .padding(vertical = 4.dp),
+                color = t.accent, fontSize = 12.sp,
+            ) else if (bits.isNotEmpty()) Muted(bits.joinToString("  ·  "), size = 12.sp)
         }
+    }
+    AnimatedVisibility(open && details, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        GoalDetails(vm, g, extra, pinned)
+    }
+    }
+}
+
+/** The why, the steps and the weekly pin for one goal. */
+@Composable
+private fun GoalDetails(vm: JournalViewModel, g: Goal, extra: GoalExtra, pinned: Boolean) {
+    val t = LocalJournalTheme.current
+    var step by rememberSaveable(g.id) { mutableStateOf("") }
+    fun add() { if (step.isNotBlank()) { vm.addGoalStep(g.id, step); step = "" } }
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        JTextField(extra.why, { vm.setGoalWhy(g.id, it) }, Modifier.fillMaxWidth(), placeholder = "Why does this goal matter to you?", singleLine = false)
+        if (extra.steps.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            extra.steps.forEach { s ->
+                key(s.id) {
+                    SpacedRow(gap = 6.dp) {
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .toggleable(s.done, role = Role.Checkbox) { vm.toggleGoalStep(g.id, s.id) }
+                                .defaultMinSize(minHeight = 40.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(if (s.done) "☑" else "☐", color = if (s.done) t.accent else t.muted, fontSize = 18.sp)
+                            Text(
+                                s.text, Modifier.padding(start = 8.dp), color = if (s.done) t.muted else t.text, fontSize = 14.sp,
+                                textDecoration = if (s.done) TextDecoration.LineThrough else null,
+                            )
+                        }
+                        DeleteButton(vm, s.id) { vm.deleteGoalStep(g.id, s.id) }
+                    }
+                }
+            }
+        }
+        SpacedRow {
+            JTextField(
+                step, { step = it }, Modifier.weight(1f), placeholder = "Add a step…",
+                keyboard = KeyboardOptions(imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { add() }),
+            )
+            JButton("Add") { add() }
+        }
+        JButton(if (pinned) "📌 Unpin from this week" else "📌 Focus on this week", filled = !pinned) { vm.toggleFocus(g.id) }
+    }
+}
+
+/** Past months and years of each goal, with how often it was hit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GoalHistory(vm: JournalViewModel) {
+    val t = LocalJournalTheme.current
+    val rows = vm.journal.goals.map { it to Logic.goalHistory(vm.journal, it, vm.today) }.filter { it.second.isNotEmpty() }
+    if (rows.isEmpty()) return
+    val all = rows.flatMap { it.second }
+    FoldCard(vm, "History", emptyList(), summary = "${all.count { it.hit }} of ${all.size} hit · ${all.count { it.hit } * 100 / all.size}%") {
+        rows.forEach { (g, past) ->
+            key(g.id) {
+                val hits = past.count { it.hit }
+                SpacedRow {
+                    Text(g.label, Modifier.weight(1f), color = t.text, fontSize = 15.sp)
+                    Muted("$hits of ${past.size} · ${hits * 100 / past.size}%")
+                }
+                FlowRow(Modifier.padding(top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    past.forEach { p ->
+                        Chip((if (p.hit) "✓ " else "") + "${p.label}  ${nf.format(p.value)}/${nf.format(g.target)}", if (p.hit) t.accent else t.muted)
+                    }
+                }
+            }
+        }
+        Muted("Measured against each goal's current target.")
     }
 }
 

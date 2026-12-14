@@ -52,7 +52,8 @@ You'll need to allow installs from that source. It runs on Android 8.0 (API 26) 
     you set in last week's review.
 - **Weekly review**: on Sundays, pick your best habit, and set a focus for next week,
   or skip it. If you miss Sunday, Monday offers it once more.
-- **Goals**: monthly, quarterly and yearly counters, each showing whether it's on track or
+- **Goals**: each can have a why, steps, and a pin for this week's focus (shown on Today), with a History card
+  of past hits and misses. Monthly, quarterly and yearly counters, each showing whether it's on track or
   behind for the time left. ＋ New goal asks when it's due: every month, every year, by the end of a
   given year, or a given quarter. Yearly goals can be set for a particular year or repeat every year,
   and quarterly goals for a particular quarter. The page shows this month, this quarter and this

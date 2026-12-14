@@ -34,6 +34,10 @@ data class Journal(
     val brainDumps: Map<String, Map<String, String>> = emptyMap(),
     /** Month reviews keyed "YYYY-MM", then prompt id → answer. App-only. */
     val monthReviews: Map<String, Map<String, String>> = emptyMap(),
+    /** A goal's "why" and steps, keyed by goal id. App-only, so the web's goal list stays as it was. */
+    val goalExtras: Map<String, GoalExtra> = emptyMap(),
+    /** Up to three pinned goal ids per week, keyed by the week's Monday. App-only. */
+    val focus: Map<String, List<String>> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("d", JSONObject().also { o -> days.forEach { (k, v) -> o.put(k, v.toJson()) } })
@@ -50,6 +54,12 @@ data class Journal(
         }
         answers(brainDumps).takeIf { it.length() > 0 }?.let { put("b", it) }
         answers(monthReviews).takeIf { it.length() > 0 }?.let { put("mr", it) }
+        goalExtras.filterValues { !it.isEmpty() }.takeIf { it.isNotEmpty() }?.let { m ->
+            put("ge", JSONObject().also { o -> m.forEach { (k, v) -> o.put(k, v.toJson()) } })
+        }
+        focus.filterValues { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { m ->
+            put("wf", JSONObject().also { o -> m.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
+        }
         if (reviews.isNotEmpty()) put("r", JSONObject().also { o -> reviews.forEach { (k, v) -> o.put(k, v.toJson()) } })
         if (weightGoal != Defaults.WEIGHT_GOAL || weightUnit != "kg") {
             put("x", JSONObject().put("wg", weightGoal).put("wu", weightUnit))
@@ -125,7 +135,13 @@ data class Journal(
                 }
             }.orEmpty()
 
-            return Journal(d, g, habits, goals, snaps, reviews, goal, unit, items("t"), items("p"), answers("b"), answers("mr"))
+            val extras = o.optJSONObject("ge")?.let { m ->
+                m.keys().asSequence().associateWith { GoalExtra.fromJson(m.getJSONObject(it)) }
+            }.orEmpty()
+            val focus = o.optJSONObject("wf")?.let { m ->
+                m.keys().asSequence().associateWith { k -> m.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) } } }
+            }.orEmpty()
+            return Journal(d, g, habits, goals, snaps, reviews, goal, unit, items("t"), items("p"), answers("b"), answers("mr"), extras, focus)
         }
 
         fun parse(text: String): Journal {
@@ -140,6 +156,7 @@ data class Journal(
             return fromJson(o)
         }
 
+        internal val YEAR_KEY = Regex("""\d{4}""")
         internal val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
     }
 }
@@ -262,6 +279,18 @@ data class Snap(val file: String, val caption: String = "") {
 }
 
 /** A to-do (no date) or a plan for a day ([date] as YYYY-MM-DD). */
+data class GoalExtra(val why: String = "", val steps: List<PlanItem> = emptyList()) {
+    fun isEmpty() = why.isBlank() && steps.isEmpty()
+    fun toJson(): JSONObject = JSONObject().put("w", why).put("s", JSONArray().also { a -> steps.forEach { a.put(it.toJson()) } })
+
+    companion object {
+        fun fromJson(o: JSONObject) = GoalExtra(
+            o.optString("w", ""),
+            o.optJSONArray("s")?.let { a -> (0 until a.length()).map { PlanItem.fromJson(a.getJSONArray(it)) } }.orEmpty(),
+        )
+    }
+}
+
 data class PlanItem(
     val id: String,
     val text: String,

@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,13 +91,14 @@ fun TodayScreen(vm: JournalViewModel, wide: Boolean) {
             ReviewCard(vm)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1.15f)) { HabitsCard(vm) }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { DayCard(vm) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { FocusCard(vm); DayCard(vm) }
             }
         }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DateHeader(vm)
             ReviewCard(vm)
+            FocusCard(vm)
             HabitsCard(vm)
             DayCard(vm)
         }
@@ -452,6 +454,25 @@ fun DeleteButton(vm: JournalViewModel, id: String, onDelete: () -> Unit) {
     }) { armed ->
         if (armed) JButton("Sure?", filled = true, description = "Confirm delete", onClick = onDelete)
         else JButton("✕", description = "Delete") { vm.armDelete(id) }
+    }
+}
+
+/** The goals pinned for this week, with their counters, or a hint on how to pin some. */
+@Composable
+private fun FocusCard(vm: JournalViewModel) {
+    val goals = vm.focusGoals()
+    JCard(Modifier.animateContentSize()) {
+        SpacedRow {
+            Heading("This week's focus", Modifier.weight(1f))
+            if (goals.isNotEmpty()) Muted("${goals.size}/3")
+        }
+        Spacer(Modifier.height(8.dp))
+        if (goals.isEmpty()) {
+            Muted("Pin up to 3 goals to work on this week: open a goal's details on the Goals tab and tap 📌.")
+            Spacer(Modifier.height(8.dp))
+            JButton("Choose goals") { vm.selectTab(app.myjournal.Tab.Goals) }
+        }
+        goals.forEach { g -> key(g.id) { GoalCounter(vm, g, details = false) } }
     }
 }
 

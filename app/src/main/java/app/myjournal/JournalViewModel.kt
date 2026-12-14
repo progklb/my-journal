@@ -224,6 +224,35 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         val n = t.coerceAtLeast(1)
         updateGoals { it.add(Goal(Logic.newId("g"), l.trim(), n, p, Goal.stepFor(n), if (p == "m") "" else due)) }
     }
+    // ---- why, steps and weekly focus ----------------------------------------
+
+    private fun editExtra(id: String, f: (app.myjournal.data.GoalExtra) -> app.myjournal.data.GoalExtra) {
+        val m = LinkedHashMap(journal.goalExtras)
+        m[id] = f(m[id] ?: app.myjournal.data.GoalExtra())
+        journal = journal.copy(goalExtras = m); save()
+    }
+    fun setGoalWhy(id: String, why: String) = editExtra(id) { it.copy(why = why) }
+    fun addGoalStep(id: String, text: String) {
+        if (text.isBlank()) return
+        editExtra(id) { it.copy(steps = it.steps + PlanItem(Logic.newId("s"), text.trim())) }
+    }
+    fun toggleGoalStep(id: String, step: String) =
+        editExtra(id) { e -> e.copy(steps = e.steps.map { if (it.id == step) it.copy(done = !it.done) else it }) }
+    fun deleteGoalStep(id: String, step: String) { armed = ""; editExtra(id) { e -> e.copy(steps = e.steps.filterNot { it.id == step }) } }
+
+    val focusWeek: String get() = Logic.weekStart(today).key()
+    fun focusGoals(): List<Goal> = journal.focus[focusWeek].orEmpty().mapNotNull { id -> journal.goals.firstOrNull { it.id == id } }
+    /** Pins or unpins a goal for this week; at most three. */
+    fun toggleFocus(id: String) {
+        val cur = journal.focus[focusWeek].orEmpty()
+        val next = when {
+            id in cur -> cur - id
+            cur.size >= 3 -> { toast = "You can focus on 3 goals a week. Unpin one first."; return }
+            else -> cur + id
+        }
+        journal = journal.copy(focus = LinkedHashMap(journal.focus).apply { put(focusWeek, next) }); save()
+    }
+
     fun deleteGoal(id: String) { armed = ""; updateGoals { l -> l.removeAll { it.id == id } } }
 
     // ---- export / import -------------------------------------------------
@@ -259,6 +288,8 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
                             plans = if (j.todos.isEmpty() && j.plans.isEmpty()) cur.plans else j.plans,
                             brainDumps = j.brainDumps.ifEmpty { cur.brainDumps },
                             monthReviews = j.monthReviews.ifEmpty { cur.monthReviews },
+                            goalExtras = j.goalExtras.ifEmpty { cur.goalExtras },
+                            focus = j.focus.ifEmpty { cur.focus },
                             weightGoal = if (hasWeight) j.weightGoal else cur.weightGoal,
                             weightUnit = if (hasWeight) j.weightUnit else cur.weightUnit,
                         ) to 0

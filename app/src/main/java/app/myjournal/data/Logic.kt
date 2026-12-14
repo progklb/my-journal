@@ -124,6 +124,38 @@ object Logic {
 
     fun goalValue(j: Journal, g: Goal, today: LocalDate) = j.counters[goalKey(g, today)] ?: 0L
 
+    data class Past(val label: String, val value: Long, val hit: Boolean)
+
+    /**
+     * Finished periods of a goal, oldest first: every month since the first one with
+     * progress for a monthly goal, every year for a repeating yearly goal, and the one
+     * period of a dated goal once it's over. Measured against today's target.
+     */
+    fun goalHistory(j: Journal, g: Goal, today: LocalDate): List<Past> {
+        fun row(label: String, k: String) = (j.counters[k] ?: 0L).let { Past(label, it, it >= g.target) }
+        val tail = ":" + g.id
+        val seen = j.counters.keys.filter { it.endsWith(tail) }.map { it.removeSuffix(tail) }
+        return when {
+            g.monthly -> {
+                val first = seen.filter { Regex("""\d{4}-\d{2}""").matches(it) }.minOrNull() ?: return emptyList()
+                val out = mutableListOf<Past>()
+                var m = java.time.YearMonth.parse(first)
+                val now = java.time.YearMonth.from(today)
+                while (m < now) {
+                    out += row(m.format(java.time.format.DateTimeFormatter.ofPattern("MMM yy")), "$m$tail")
+                    m = m.plusMonths(1)
+                }
+                out.takeLast(12)
+            }
+            g.due.isEmpty() -> {
+                val first = seen.filter { Journal.YEAR_KEY.matches(it) }.minOfOrNull { it.toInt() } ?: return emptyList()
+                (first until today.year).map { row(it.toString(), "$it$tail") }
+            }
+            goalWhen(g, today) == When.Past -> listOf(row(if (g.period == "q") quarterLabel(g.due) else g.due, g.due + tail))
+            else -> emptyList()
+        }
+    }
+
     // ---- streak flames ---------------------------------------------------
 
     data class Streak(val count: Int, val weekly: Boolean) {
