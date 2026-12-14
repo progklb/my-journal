@@ -188,4 +188,10 @@ class LogicTest {
         // Proud counts as 5 and Calm as 4, so the average rounds to Great (5)... 4.5 rounds up.
         assertEquals(5, Logic.averageMood(j, listOf(LocalDate.of(2026, 12, 13), LocalDate.of(2026, 12, 14))))
     }
+
+    @Test fun planItemGoalAndCarryOverRoundTrip() {
+        val j = Journal(plans = listOf(app.myjournal.data.PlanItem("p1", "Ride", "2026-12-15", goal = "xc", from = "2026-12-12")))
+        assertEquals(j, Journal.parse(j.toJson().toString()))
+        assertEquals(4, Journal(todos = listOf(app.myjournal.data.PlanItem("t", "x"))).toJson().getJSONObject("p").getJSONArray("t").getJSONArray(0).length())
+    }
 }

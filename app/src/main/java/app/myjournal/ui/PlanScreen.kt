@@ -50,9 +50,20 @@ import androidx.compose.ui.text.style.TextAlign
 import java.time.DayOfWeek
 import java.time.YearMonth
 import app.myjournal.data.key
+import app.myjournal.data.toDate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import java.time.LocalDate
+import java.time.format.TextStyle
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val shortDay = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
 private val dayName = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
 
 /**
@@ -65,7 +76,7 @@ fun PlanScreen(vm: JournalViewModel, wide: Boolean) {
         if (wide) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) { TodoCard(vm) }
-                Column(Modifier.weight(1f)) { TomorrowCard(vm) }
+                Column(Modifier.weight(1f)) { DayPlanCard(vm) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) { BrainDumpCard(vm) }
@@ -73,7 +84,7 @@ fun PlanScreen(vm: JournalViewModel, wide: Boolean) {
             }
         } else {
             TodoCard(vm)
-            TomorrowCard(vm)
+            DayPlanCard(vm)
             BrainDumpCard(vm)
             MonthReviewCard(vm)
         }
@@ -98,7 +109,8 @@ private fun BrainDumpCard(vm: JournalViewModel) {
         else "Best done on Sunday, but it's here whenever you need it.",
         prompts = Prompts.brainDump, answers = answers,
         onBack = { back++ }, onForward = if (back > 0) ({ back-- }) else null,
-    ) { p, v -> vm.setBrainDump(week, p, v) }
+        onAnswer = { p, v -> vm.setBrainDump(week, p, v) }, toTodos = vm,
+    )
 }
 
 /** The month review. In the first three days of a month it opens on the month just gone. */
@@ -119,7 +131,35 @@ private fun MonthReviewCard(vm: JournalViewModel) {
         },
         prompts = Prompts.monthReview, answers = vm.journal.monthReviews[key].orEmpty(),
         onBack = { back++ }, onForward = if (back > 0) ({ back-- }) else null,
-    ) { p, v -> vm.setMonthReview(key, p, v) }
+        onAnswer = { p, v -> vm.setMonthReview(key, p, v) },
+    )
+}
+
+/** Each line written becomes a one-tap to-do; lines already on the list show as added. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LinesToTodos(vm: JournalViewModel, answer: String) {
+    val t = LocalJournalTheme.current
+    val lines = answer.lines().map { it.trim().trimStart('-', '*', '•', ' ') }.filter { it.isNotEmpty() }
+    if (lines.isEmpty()) return
+    val onList = vm.journal.todos.map { it.text }.toSet()
+    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        lines.distinct().forEach { line ->
+            val added = line in onList
+            val shape = RoundedCornerShape(50)
+            Text(
+                (if (added) "✓ " else "＋ ") + line,
+                Modifier
+                    .clip(shape)
+                    .border(1.dp, if (added) t.border else t.accent, shape)
+                    .clickable(enabled = !added, role = Role.Button, onClickLabel = "Add to to-do list") {
+                        vm.addTodo(line); vm.toast = "Added to your to-do list."
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                color = if (added) t.muted else t.accent, fontSize = 13.sp, maxLines = 2,
+            )
+        }
+    }
 }
 
 @Composable
@@ -128,6 +168,7 @@ private fun PromptCard(
     prompts: List<Prompt>, answers: Map<String, String>,
     onBack: () -> Unit, onForward: (() -> Unit)?,
     onAnswer: (String, String) -> Unit,
+    toTodos: JournalViewModel? = null,
 ) {
     val t = LocalJournalTheme.current
     val done = prompts.count { answers[it.id].orEmpty().isNotBlank() }
@@ -151,6 +192,7 @@ private fun PromptCard(
                     answers[p.id].orEmpty(), { onAnswer(p.id, it) }, Modifier.fillMaxWidth(),
                     placeholder = p.hint, singleLine = false, minLines = 3,
                 )
+                if (toTodos != null) LinesToTodos(toTodos, answers[p.id].orEmpty())
             }
         }
     }
@@ -167,7 +209,7 @@ private fun TodoCard(vm: JournalViewModel) {
             Muted(if (items.isEmpty()) "" else "${done.size}/${items.size} done")
         }
         Spacer(Modifier.height(10.dp))
-        AddRow("Add a to-do…", vm::addTodo)
+        AddRow(vm, "Add a to-do…") { text, goal -> vm.addTodo(text, goal) }
         Spacer(Modifier.height(10.dp))
         if (items.isEmpty()) Muted("Nothing to do. Nice.")
         (open + done).forEach { key(it.id) { ItemRow(vm, it) } }
@@ -175,43 +217,85 @@ private fun TodoCard(vm: JournalViewModel) {
     }
 }
 
+/**
+ * Plan any day: a week strip to pick the day (tomorrow to start with), and that
+ * day's list. Unfinished plans carry over to today by themselves.
+ */
 @Composable
-private fun TomorrowCard(vm: JournalViewModel) {
-    val tomorrow = vm.today.plusDays(1)
-    val plan = vm.journal.plans.filter { it.date == tomorrow.key() }
-    val today = vm.journal.plans.filter { it.date == vm.today.key() }
+private fun DayPlanCard(vm: JournalViewModel) {
+    val t = LocalJournalTheme.current
+    var picked by rememberSaveable { mutableStateOf(vm.today.plusDays(1).toEpochDay()) }
+    val day = LocalDate.ofEpochDay(picked)
+    var weekOf by rememberSaveable { mutableStateOf(Logic.weekStart(day).toEpochDay()) }
+    val start = LocalDate.ofEpochDay(weekOf)
+    val items = vm.journal.plans.filter { it.date == day.key() }
+    val title = when (day) {
+        vm.today -> "Today's plan"
+        vm.today.plusDays(1) -> "Tomorrow's plan"
+        else -> "Plan for " + day.format(shortDay)
+    }
     JCard(Modifier.animateContentSize()) {
-        Heading("Tomorrow's plan")
-        Muted(tomorrow.format(dayName), Modifier.padding(top = 2.dp))
+        Heading(title)
+        Muted(day.format(dayName), Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(10.dp))
-        AddRow("Add to tomorrow…") { vm.addPlan(it, tomorrow) }
-        Spacer(Modifier.height(10.dp))
-        if (plan.isEmpty()) Muted("Nothing planned yet. What would make tomorrow a good day?")
-        plan.forEach { key(it.id) { ItemRow(vm, it) } }
-        Spacer(Modifier.height(6.dp))
-        Muted("Tomorrow, these show at the top of Today.")
-        if (today.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            SpacedRow {
-                Heading("Today's plan", Modifier.weight(1f))
-                Muted("${today.count { it.done }}/${today.size} done")
+        // The week strip: a dot under each day shows how much is planned.
+        SpacedRow(gap = 4.dp) {
+            JButton("‹", description = "Previous week", textSize = 20.sp) { weekOf -= 7 }
+            for (i in 0L until 7L) {
+                val d = start.plusDays(i)
+                val n = vm.journal.plans.count { it.date == d.key() && !it.done }
+                val sel = d == day
+                val shape = RoundedCornerShape(t.radius.coerceAtLeast(8.dp))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(shape)
+                        .background(if (sel) t.accent else Color.Transparent)
+                        .border(if (d == vm.today) 2.dp else 1.dp, if (d == vm.today) t.accent2 else t.border, shape)
+                        .selectable(sel, role = Role.Tab) { picked = d.toEpochDay() }
+                        .semantics(mergeDescendants = true) { contentDescription = "${d.format(dayName)}, $n planned" }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val ink = if (sel) t.onAccent else t.text
+                    Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), color = ink.copy(alpha = 0.7f), fontSize = 11.sp)
+                    Text(d.dayOfMonth.toString(), color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(if (n == 0) " " else "•".repeat(n.coerceAtMost(3)), color = if (sel) t.onAccent else t.accent, fontSize = 11.sp, lineHeight = 11.sp)
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            today.forEach { key(it.id) { ItemRow(vm, it) } }
+            JButton("›", description = "Next week", textSize = 20.sp) { weekOf += 7 }
         }
+        Spacer(Modifier.height(10.dp))
+        if (day >= vm.today) AddRow(vm, if (day == vm.today.plusDays(1)) "Add to tomorrow…" else "Add to this day…") { text, goal -> vm.addPlan(text, day, goal) }
+        Spacer(Modifier.height(10.dp))
+        if (items.isEmpty()) Muted(if (day < vm.today) "Nothing was planned for this day." else "Nothing planned yet. What would make this a good day?")
+        items.forEach { key(it.id) { ItemRow(vm, it) } }
+        Spacer(Modifier.height(6.dp))
+        Muted("Each day's plan shows at the top of Today. Anything left unticked moves on to the next day.")
     }
 }
 
+/** Text, an optional goal it counts towards, and Add. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddRow(hint: String, onAdd: (String) -> Unit) {
+private fun AddRow(vm: JournalViewModel, hint: String, onAdd: (String, String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
-    fun add() { if (text.isNotBlank()) { onAdd(text); text = "" } }
-    SpacedRow {
+    var goal by rememberSaveable { mutableStateOf("") }
+    val goals = vm.journal.goals.filter { Logic.goalWhen(it, vm.today) == Logic.When.Now }
+    fun add() { if (text.isNotBlank()) { onAdd(text, goal); text = ""; goal = "" } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         JTextField(
-            text, { text = it }, Modifier.weight(1f), placeholder = hint,
+            text, { text = it }, Modifier.fillMaxWidth(), placeholder = hint,
             keyboard = KeyboardOptions(imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { add() }),
         )
-        JButton("Add", filled = true) { add() }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (goals.isNotEmpty()) Picker(
+                goal, listOf("") + goals.map { it.id },
+                { id -> goals.firstOrNull { it.id == id }?.let { "🎯 " + it.label } ?: "🎯 Counts towards a goal?" },
+                description = "Goal this counts towards",
+            ) { goal = it }
+            JButton("Add", filled = true) { add() }
+        }
     }
 }
 
@@ -243,11 +327,18 @@ private fun ItemRow(vm: JournalViewModel, item: PlanItem) {
                 ) {
                     Text("✓", color = t.accent, fontSize = 15.sp, modifier = Modifier.graphicsLayer { scaleX = check; scaleY = check })
                 }
-                Text(
-                    item.text, Modifier.weight(1f).graphicsLayer { alpha = if (item.done) 0.55f else 1f },
-                    color = t.text, fontSize = 15.sp,
-                    textDecoration = if (item.done) TextDecoration.LineThrough else null,
-                )
+                Column(Modifier.weight(1f).graphicsLayer { alpha = if (item.done) 0.55f else 1f }) {
+                    Text(
+                        item.text, color = t.text, fontSize = 15.sp,
+                        textDecoration = if (item.done) TextDecoration.LineThrough else null,
+                    )
+                    val goal = vm.journal.goals.firstOrNull { it.id == item.goal }
+                    val notes = listOfNotNull(
+                        goal?.let { "🎯 " + it.label + if (item.done) " +" + it.step else "" },
+                        item.from.takeIf { it.isNotEmpty() }?.let { "↪ carried over from " + it.toDate().format(shortDay) },
+                    )
+                    if (notes.isNotEmpty()) Text(notes.joinToString("  ·  "), color = t.muted, fontSize = 12.sp)
+                }
             }
             DeleteButton(vm, item.id) { vm.deleteItem(item.id) }
         }

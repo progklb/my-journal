@@ -262,14 +262,25 @@ data class Snap(val file: String, val caption: String = "") {
 }
 
 /** A to-do (no date) or a plan for a day ([date] as YYYY-MM-DD). */
-data class PlanItem(val id: String, val text: String, val date: String = "", val done: Boolean = false) {
-    fun toJson(): JSONArray = JSONArray().put(id).put(text).put(date).put(done)
+data class PlanItem(
+    val id: String,
+    val text: String,
+    val date: String = "",
+    val done: Boolean = false,
+    /** Goal id: ticking the item adds one step to that goal. */
+    val goal: String = "",
+    /** The day it was first planned for, when unfinished plans were carried forward. */
+    val from: String = "",
+) {
+    fun toJson(): JSONArray = JSONArray().put(id).put(text).put(date).put(done).also {
+        if (goal.isNotEmpty() || from.isNotEmpty()) it.put(goal).put(from)
+    }
 
     companion object {
         fun fromJson(a: JSONArray): PlanItem {
             val date = a.optString(2, "")
             require(date.isEmpty() || Journal.DATE.matches(date)) { "Plan date \"$date\" is not a YYYY-MM-DD date" }
-            return PlanItem(a.optString(0), a.optString(1), date, a.optBoolean(3, false))
+            return PlanItem(a.optString(0), a.optString(1), date, a.optBoolean(3, false), a.optString(4, ""), a.optString(5, ""))
         }
     }
 }

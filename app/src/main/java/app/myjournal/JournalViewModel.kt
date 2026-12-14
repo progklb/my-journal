@@ -75,7 +75,7 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         store.load()
-            .onSuccess { loaded -> if (loaded != null) journal = loaded else save() }
+            .onSuccess { loaded -> if (loaded != null) { journal = loaded; carryOver() } else save() }
             .onFailure {
                 val moved = store.quarantine()
                 storageWarning = "Your saved journal couldn't be read, so the app started fresh." +
@@ -130,6 +130,7 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         if (now != today) {
             if (viewed == today) viewed = now
             today = now
+            carryOver()
         }
     }
 
@@ -347,18 +348,33 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- plan tab --------------------------------------------------------
 
-    fun addTodo(text: String) {
+    fun addTodo(text: String, goal: String = "") {
         if (text.isBlank()) return
-        journal = journal.copy(todos = journal.todos + PlanItem(Logic.newId("t"), text.trim())); save()
+        journal = journal.copy(todos = journal.todos + PlanItem(Logic.newId("t"), text.trim(), goal = goal)); save()
     }
-    fun addPlan(text: String, date: LocalDate) {
+    fun addPlan(text: String, date: LocalDate, goal: String = "") {
         if (text.isBlank()) return
-        journal = journal.copy(plans = journal.plans + PlanItem(Logic.newId("p"), text.trim(), date.key())); save()
+        journal = journal.copy(plans = journal.plans + PlanItem(Logic.newId("p"), text.trim(), date.key(), goal = goal)); save()
+    }
+
+    /** Unfinished plans from earlier days move to today, remembering the day they were first planned for. */
+    private fun carryOver() {
+        val t = today.key()
+        if (journal.plans.none { !it.done && it.date < t }) return
+        journal = journal.copy(plans = journal.plans.map {
+            if (!it.done && it.date < t) it.copy(date = t, from = it.from.ifEmpty { it.date }) else it
+        })
+        save()
     }
     private fun editItems(f: (PlanItem) -> PlanItem?) {
         journal = journal.copy(todos = journal.todos.mapNotNull(f), plans = journal.plans.mapNotNull(f)); save()
     }
-    fun toggleItem(id: String) = editItems { if (it.id == id) it.copy(done = !it.done) else it }
+    /** Ticking an item linked to a goal adds a step to the goal; unticking takes it back. */
+    fun toggleItem(id: String) {
+        val item = (journal.todos + journal.plans).firstOrNull { it.id == id } ?: return
+        editItems { if (it.id == id) it.copy(done = !it.done) else it }
+        journal.goals.firstOrNull { it.id == item.goal }?.let { bump(it, if (item.done) -1 else 1) }
+    }
     fun deleteItem(id: String) { armed = ""; editItems { if (it.id == id) null else it } }
     /** [week] is its Monday's key. */
     fun setBrainDump(week: String, prompt: String, text: String) {
