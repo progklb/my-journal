@@ -64,7 +64,8 @@ You'll need to allow installs from that source. It runs on Android 8.0 (API 26) 
   uses the camera app and Android's photo picker. **Year in snaps** (from Trends) shows a
   whole year's photos and saves them as one collage picture.
 - **Goals**: monthly, quarterly and yearly counters, each showing whether it's on track or
-  behind for the time left. Yearly goals can be set for a particular year or repeat every year,
+  behind for the time left. ＋ New goal asks when it's due: every month, every year, by the end of a
+  given year, or a given quarter. Yearly goals can be set for a particular year or repeat every year,
   and quarterly goals for a particular quarter. The page shows this month, this quarter and this
   year; later years fold away in their own cards, and finished periods go under "Earlier". Each step is `target ≥ 100 ? round(target/10) : 1`.
 - **Trends**: Week or Month range, three stat cards, a habit grid with % and

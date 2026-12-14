@@ -42,6 +42,7 @@ import app.myjournal.JournalViewModel
 import app.myjournal.data.Goal
 import app.myjournal.data.Logic
 import java.text.NumberFormat
+import androidx.compose.ui.Alignment
 import java.time.LocalDate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -59,7 +60,7 @@ private val periods = listOf("m", "q", "y")
 private fun periodLabel(p: String) = when (p) { "m" -> "monthly"; "q" -> "quarterly"; else -> "yearly" }
 private fun dueLabel(due: String) = when {
     due.isEmpty() -> "every year"
-    due.length == 4 -> "in $due"
+    due.length == 4 -> "by end of $due"
     else -> "in " + Logic.quarterLabel(due)
 }
 
@@ -70,14 +71,30 @@ private fun dueOptions(period: String, today: LocalDate, current: String): List<
     return if (current in opts || current.isEmpty() && period == "q") opts else listOf(current) + opts
 }
 
+/**
+ * One choice for both period and due date, so the year is right there when adding a goal:
+ * "m" every month, "y" every year, "y:2027" by the end of 2027, "q:2027-Q2" in that quarter.
+ */
+private fun whenOptions(today: LocalDate): List<String> =
+    listOf("m", "y") + (0..5).map { "y:${today.year + it}" } + (0L until 8L).map { "q:" + Logic.quarterKey(today.plusMonths(it * 3)) }
+
+private fun whenLabel(w: String): String = when {
+    w == "m" -> "every month"
+    w == "y" -> "every year"
+    w.startsWith("y:") -> "by end of ${w.drop(2)}"
+    else -> w.drop(2).let { "${Logic.quarterLabel(it)} (${quarterMonths[it.last() - '1']})" }
+}
+
 private val quarterMonths = listOf("Jan–Mar", "Apr–Jun", "Jul–Sep", "Oct–Dec")
 private val nf = NumberFormat.getIntegerInstance()
 
 @Composable
 fun GoalsScreen(vm: JournalViewModel, wide: Boolean) {
+    var adding by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SpacedRow(Modifier.padding(bottom = 4.dp)) {
             Muted(if (vm.editing) "Editing goals" else "Tap + / − to track progress", Modifier.weight(1f))
+            if (!vm.editing) JButton(if (adding) "Cancel" else "＋ New goal", filled = !adding) { adding = !adding }
             JButton(if (vm.editing) "Done" else "✎ Edit", filled = vm.editing) { vm.toggleEdit() }
         }
         AnimatedContent(
@@ -85,7 +102,16 @@ fun GoalsScreen(vm: JournalViewModel, wide: Boolean) {
             transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(150))).using(SizeTransform(clip = false)) },
             label = "goalsEdit",
         ) { editing ->
-            if (editing) JCard { GoalEditor(vm) } else GoalBoard(vm, wide)
+            if (editing) JCard { GoalEditor(vm) } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AnimatedVisibility(adding, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    JCard {
+                        Heading("New goal")
+                        Spacer(Modifier.height(10.dp))
+                        AddGoalForm(vm, "m") { adding = false }
+                    }
+                }
+                GoalBoard(vm, wide)
+            }
         }
     }
 }
@@ -110,7 +136,7 @@ private fun GoalBoard(vm: JournalViewModel, wide: Boolean) {
 
     @Composable fun monthCard() = GoalSection(vm, "This month", month)
     @Composable fun quarterCard() = GoalSection(vm, "This quarter · ${Logic.quarterLabel(q)}", quarter, "No goals for this quarter.")
-    @Composable fun yearCard() = GoalSection(vm, "This year · ${today.year}", year)
+    @Composable fun yearCard() = GoalSection(vm, "This year · ${today.year}", year, addFor = "y:${today.year}")
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -120,8 +146,14 @@ private fun GoalBoard(vm: JournalViewModel, wide: Boolean) {
             monthCard(); quarterCard(); yearCard()
         }
         later.forEach { (y, gs) ->
-            key(y) { FoldCard(vm, if (y == today.year) "Later in $y" else "$y", gs) { GoalsByPeriod(vm, gs, wide) } }
+            key(y) {
+                FoldCard(vm, if (y == today.year) "Later in $y" else "$y", gs) {
+                    GoalsByPeriod(vm, gs, wide)
+                    AddGoalButton(vm, "y:$y", "＋ Add a goal for $y")
+                }
+            }
         }
+        PlanAhead(vm)
         if (past.isNotEmpty()) FoldCard(vm, "Earlier", past) {
             past.sortedByDescending { Logic.goalSpan(it, today).first }.forEach { g ->
                 key(g.id) {
@@ -134,12 +166,68 @@ private fun GoalBoard(vm: JournalViewModel, wide: Boolean) {
 }
 
 @Composable
-private fun GoalSection(vm: JournalViewModel, title: String, goals: List<Goal>, empty: String = "No goals yet. Tap Edit to add one.") {
+private fun GoalSection(vm: JournalViewModel, title: String, goals: List<Goal>, empty: String = "No goals yet.", addFor: String? = null) {
     JCard {
         Heading(title)
         Spacer(Modifier.height(10.dp))
-        if (goals.isEmpty()) Muted(empty)
+        if (goals.isEmpty()) Muted(empty, Modifier.padding(bottom = 8.dp))
         goals.forEach { g -> key(g.id) { GoalCounter(vm, g) } }
+        if (addFor != null) AddGoalButton(vm, addFor, "＋ Add a goal for this year")
+    }
+}
+
+/** A button that opens the add form right where it is, already set to [preset]. */
+@Composable
+private fun AddGoalButton(vm: JournalViewModel, preset: String, text: String) {
+    var open by rememberSaveable(preset) { mutableStateOf(false) }
+    AnimatedContent(open, label = "addHere") { o ->
+        if (o) Column(Modifier.padding(top = 6.dp)) { AddGoalForm(vm, preset) { open = false } }
+        else JButton(text) { open = true }
+    }
+}
+
+/** Always there, so a year with no goals yet can still be planned. The year is picked in "When". */
+@Composable
+private fun PlanAhead(vm: JournalViewModel) {
+    JCard {
+        Heading("Plan ahead")
+        Spacer(Modifier.height(6.dp))
+        Muted("Add a goal for a later year or quarter: pick it under the target. Each year gets its own card, folded away until you open it.")
+        AddGoalForm(vm, "y:${vm.today.year + 1}", Modifier.padding(top = 10.dp)) {}
+    }
+}
+
+/** Name, target, and when it's due, in one row. [onDone] runs after a goal is added or on Cancel. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddGoalForm(vm: JournalViewModel, preset: String, modifier: Modifier = Modifier, onDone: () -> Unit) {
+    var name by rememberSaveable(preset) { mutableStateOf("") }
+    var target by rememberSaveable(preset) { mutableStateOf("1") }
+    var due by rememberSaveable(preset) { mutableStateOf(preset) }
+    val opts = whenOptions(vm.today).let { if (due in it) it else listOf(due) + it }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        JTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = "Goal name, e.g. Run a half marathon")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            JTextField(
+                target, { v -> target = v.filter { it.isDigit() }.take(9) }, Modifier.width(120.dp),
+                label = "Target", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            Picker(due, opts, ::whenLabel, Modifier.align(Alignment.CenterVertically), description = "When it's due") { due = it }
+            JButton("Add", Modifier.align(Alignment.CenterVertically), filled = true) {
+                if (name.isNotBlank()) {
+                    val (p, d) = when {
+                        due == "m" -> "m" to ""
+                        due == "y" -> "y" to ""
+                        due.startsWith("y:") -> "y" to due.drop(2)
+                        else -> "q" to due.drop(2)
+                    }
+                    vm.addGoal(name, target.toLongOrNull() ?: 1, p, d)
+                    vm.toast = "Added “${name.trim()}”, ${whenLabel(due)}."
+                    name = ""; target = "1"
+                    onDone()
+                }
+            }
+        }
     }
 }
 
@@ -266,7 +354,7 @@ private fun GoalEditor(vm: JournalViewModel) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TargetField(g) { vm.setGoalTarget(g.id, it) }
                         Picker(g.period, periods, ::periodLabel, description = "Period") { vm.setGoalPeriod(g.id, it) }
-                        if (!g.monthly) Picker(g.due, dueOptions(g.period, vm.today, g.due), ::dueLabel, description = "When") {
+                        if (!g.monthly) Picker(g.due, dueOptions(g.period, vm.today, g.due), ::dueLabel, description = "Which year or quarter") {
                             vm.setGoalDue(g.id, it)
                         }
                         DeleteButton(vm, g.id) { vm.deleteGoal(g.id) }
@@ -297,28 +385,10 @@ private fun TargetField(g: Goal, onSet: (Long) -> Unit) {
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NewGoalRow(vm: JournalViewModel) {
-    var name by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf("1") }
-    var period by remember { mutableStateOf("m") }
-    var due by remember { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-        JTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = "New goal…")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            JTextField(
-                target, { v -> target = v.filter { it.isDigit() }.take(9) }, Modifier.width(130.dp),
-                label = "Target", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            Picker(period, periods, ::periodLabel, description = "New goal period") { period = it; due = vm.defaultDue(it) }
-            if (period != "m") Picker(due, dueOptions(period, vm.today, due), ::dueLabel, description = "New goal due") { due = it }
-            JButton("Add", filled = true) {
-                if (name.isNotBlank()) {
-                    vm.addGoal(name, target.toLongOrNull() ?: 1, period, due)
-                    name = ""; target = "1"
-                }
-            }
-        }
+    Column(Modifier.padding(top = 4.dp)) {
+        Muted("New goal", Modifier.padding(bottom = 6.dp))
+        AddGoalForm(vm, "m") {}
     }
 }
