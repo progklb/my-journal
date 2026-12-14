@@ -8,20 +8,19 @@ package app.myjournal.data
 data class Prompt(val id: String, val text: String, val hint: String = "")
 
 object Prompts {
-    // Placeholder prompts: Kev is supplying the real ones.
     val brainDump = listOf(
-        Prompt("mind", "What's on your mind right now?", "Get it all out, no order needed"),
-        Prompt("open", "What's still unfinished?", "Loose ends, half-done jobs"),
-        Prompt("worry", "What's worrying you, big or small?"),
-        Prompt("ideas", "Ideas you don't want to lose"),
-        Prompt("next", "What matters most next week?"),
+        Prompt("mind", "What's on my mind right now?", "Get it all out, no order needed"),
+        Prompt("overthink", "Things I'm overthinking"),
+        Prompt("avoid", "Things I'm avoiding"),
+        Prompt("ideas", "Ideas"),
     )
 
     val monthReview = listOf(
-        Prompt("high", "What were the highlights of the month?"),
-        Prompt("miss", "What didn't go to plan?"),
-        Prompt("learn", "What did you learn?"),
-        Prompt("goals", "How did your goals go?"),
-        Prompt("change", "One thing to do differently next month"),
+        Prompt("done", "What did I accomplish?"),
+        Prompt("differently", "What would I do differently?"),
+        Prompt("event", "Most significant event"),
+        Prompt("improve", "What do I want to improve on?"),
+        Prompt("challenge", "What was my biggest challenge?"),
+        Prompt("focus", "What will I focus on next month?"),
     )
 }
