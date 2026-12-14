@@ -229,7 +229,7 @@ private fun HabitGrid(vm: JournalViewModel, days: List<java.time.LocalDate>) {
                 days.forEach { d ->
                     val m = j.days[d.toString()]?.mood ?: 0
                     Box(Modifier.width(CELL).height(CELL), contentAlignment = Alignment.Center) {
-                        if (m in 1..5) Box(Modifier.size(12.dp).background(Color(Defaults.moodColors[m - 1]), CircleShape))
+                        if (m in 1..Defaults.moodNames.size) Box(Modifier.size(12.dp).background(Color(Defaults.moodColors[m - 1]), CircleShape))
                     }
                 }
             }

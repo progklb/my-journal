@@ -78,7 +78,7 @@ fun MoodTree(vm: JournalViewModel) {
     val from = if (year) vm.today.withDayOfYear(1) else vm.today.withDayOfMonth(1)
     val moods = remember(vm.journal.days, from, vm.today) {
         vm.journal.days.entries
-            .filter { (k, e) -> e.mood in 1..5 && k >= from.toString() && k <= vm.today.toString() }
+            .filter { (k, e) -> e.mood in 1..Defaults.moodNames.size && k >= from.toString() && k <= vm.today.toString() }
             .sortedBy { it.key }.map { it.value.mood }
     }
     val grow = remember { Animatable(0f) }
@@ -103,7 +103,7 @@ fun MoodTree(vm: JournalViewModel) {
                 .fillMaxWidth()
                 .aspectRatio(1.25f)
                 .semantics {
-                    contentDescription = "Mood tree: " + Defaults.moodNames.mapIndexed { i, n -> "${moods.count { it == i + 1 }} $n" }.joinToString()
+                    contentDescription = "Mood tree: " + Defaults.moodOrder.map { "${moods.count { m -> m == it }} ${Defaults.moodNames[it - 1]}" }.joinToString()
                 },
         ) {
             val w = size.width
@@ -130,10 +130,10 @@ fun MoodTree(vm: JournalViewModel) {
         }
         Spacer(Modifier.height(8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Defaults.moodColors.forEachIndexed { i, c ->
+            Defaults.moodOrder.forEach { v ->
                 SpacedRow(gap = 6.dp) {
-                    Box(Modifier.size(12.dp).background(Color(c), CircleShape))
-                    Muted("${Defaults.moodNames[i]} ${moods.count { it == i + 1 }}")
+                    Box(Modifier.size(12.dp).background(Color(Defaults.moodColors[v - 1]), CircleShape))
+                    Muted("${Defaults.moodNames[v - 1]} ${moods.count { it == v }}")
                 }
             }
         }

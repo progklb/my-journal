@@ -181,4 +181,11 @@ class LogicTest {
         val blank = Journal(brainDumps = mapOf("2026-12-14" to mapOf("mind" to " ")))
         assertTrue(!blank.toJson().has("b"))
     }
+
+    @Test fun extraPositiveMoodsKeepAndAverageOnTheFiveScale() {
+        val j = Journal.parse("""{"d":{"2026-12-13":{"h":[],"m":8},"2026-12-14":{"h":[],"m":6}}}""")
+        assertEquals(8, j.days["2026-12-13"]?.mood)
+        // Proud counts as 5 and Calm as 4, so the average rounds to Great (5)... 4.5 rounds up.
+        assertEquals(5, Logic.averageMood(j, listOf(LocalDate.of(2026, 12, 13), LocalDate.of(2026, 12, 14))))
+    }
 }

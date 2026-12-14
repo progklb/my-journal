@@ -456,6 +456,7 @@ fun DeleteButton(vm: JournalViewModel, id: String, onDelete: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DayCard(vm: JournalViewModel) {
     val t = LocalJournalTheme.current
@@ -464,10 +465,12 @@ private fun DayCard(vm: JournalViewModel) {
         Heading("How was today?")
         Muted("Pick a colour. Each day adds a leaf in that colour to your mood tree on Trends.", Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Defaults.moodColors.forEachIndexed { i, c ->
-                val selected = e.mood == i + 1
-                val color = Color(c)
+        // Wraps onto a second row on narrow screens; each choice keeps the same width.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Defaults.moodOrder.forEach { v ->
+                val i = v - 1
+                val selected = e.mood == v
+                val color = Color(Defaults.moodColors[i])
                 val scale by animateFloatAsState(
                     if (selected) 1.18f else 1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMediumLow), label = "mood",
                 )
@@ -475,14 +478,15 @@ private fun DayCard(vm: JournalViewModel) {
                 Column(
                     Modifier
                         .clip(RoundedCornerShape(t.radius.coerceAtLeast(10.dp)))
-                        .toggleable(selected, role = Role.RadioButton) { vm.setMood(i + 1) }
+                        .toggleable(selected, role = Role.RadioButton) { vm.setMood(v) }
                         .semantics(mergeDescendants = true) { contentDescription = "Mood: ${Defaults.moodNames[i]}" }
+                        .width(66.dp)
                         .padding(4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
                         Modifier
-                            .size(46.dp)
+                            .size(44.dp)
                             .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (selected || e.mood == 0) 1f else 0.45f }
                             .background(color, CircleShape)
                             .border(3.dp, if (selected) t.text else Color.Transparent, CircleShape),

@@ -76,7 +76,7 @@ object Logic {
 
     /** Average mood as a 1..5 index, or 0 when none logged. */
     fun averageMood(j: Journal, days: List<LocalDate>): Int {
-        val m = days.mapNotNull { j.days[it.key()]?.mood?.takeIf { v -> v > 0 } }
+        val m = days.mapNotNull { j.days[it.key()]?.mood?.takeIf { v -> v > 0 }?.let { v -> Defaults.moodScore[v - 1] } }
         return if (m.isEmpty()) 0 else (m.average()).roundToInt().coerceIn(1, 5)
     }
 

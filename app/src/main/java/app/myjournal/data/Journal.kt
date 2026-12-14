@@ -167,7 +167,7 @@ data class DayEntry(
                 is String -> raw
                 else -> raw.toString()
             }
-            return DayEntry(ids, o.optString("n", ""), o.optInt("m", 0).coerceIn(0, 5), w)
+            return DayEntry(ids, o.optString("n", ""), o.optInt("m", 0).let { if (it in 0..Defaults.moodNames.size) it else 0 }, w)
         }
     }
 }
@@ -330,7 +330,18 @@ object Defaults {
 
     val moods = listOf("😞", "😕", "😐", "🙂", "😄")
     /** Mood is picked as a colour; each logged day adds a leaf of that colour to the mood tree. */
-    val moodNames = listOf("Rough", "Low", "Okay", "Good", "Great")
-    val moodColors = listOf(0xFF6B7A99, 0xFF9B7FE0, 0xFFF2B33D, 0xFF5CC46A, 0xFFFF5FA2)
+    /**
+     * Index + 1 is the stored mood value. 1-5 are the web version's scale; 6-9 are
+     * extra positive moods added in the app, so stored values never change meaning.
+     */
+    val moodNames = listOf("Rough", "Low", "Okay", "Good", "Great", "Calm", "Grateful", "Proud", "Excited")
+    val moodColors = listOf(
+        0xFF6B7A99, 0xFF9B7FE0, 0xFFF2B33D, 0xFF5CC46A, 0xFFFF5FA2,
+        0xFF2EC4B6, 0xFFC9E265, 0xFFFF9F1C, 0xFF3FA9FF,
+    )
+    /** Where each mood sits on the 1-5 scale, for averages. */
+    val moodScore = listOf(1, 2, 3, 4, 5, 4, 4, 5, 5)
+    /** Picker order: the harder days, then the good ones. */
+    val moodOrder = listOf(1, 2, 3, 6, 4, 7, 8, 5, 9)
     const val WEIGHT_GOAL = 60.0
 }
