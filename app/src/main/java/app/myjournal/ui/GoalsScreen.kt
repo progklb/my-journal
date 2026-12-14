@@ -42,9 +42,35 @@ import app.myjournal.JournalViewModel
 import app.myjournal.data.Goal
 import app.myjournal.data.Logic
 import java.text.NumberFormat
+import java.time.LocalDate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 
-private val periods = listOf("m", "y")
-private fun periodLabel(p: String) = if (p == "m") "monthly" else "yearly"
+private val periods = listOf("m", "q", "y")
+private fun periodLabel(p: String) = when (p) { "m" -> "monthly"; "q" -> "quarterly"; else -> "yearly" }
+private fun dueLabel(due: String) = when {
+    due.isEmpty() -> "every year"
+    due.length == 4 -> "in $due"
+    else -> "in " + Logic.quarterLabel(due)
+}
+
+/** Years or quarters a goal can be set for: from now on, plus the goal's own if it's older. */
+private fun dueOptions(period: String, today: LocalDate, current: String): List<String> {
+    val opts = if (period == "q") (0L until 12L).map { Logic.quarterKey(today.plusMonths(it * 3)) }
+    else listOf("") + (0..5).map { (today.year + it).toString() }
+    return if (current in opts || current.isEmpty() && period == "q") opts else listOf(current) + opts
+}
+
+private val quarterMonths = listOf("Jan–Mar", "Apr–Jun", "Jul–Sep", "Oct–Dec")
 private val nf = NumberFormat.getIntegerInstance()
 
 @Composable
@@ -59,15 +85,48 @@ fun GoalsScreen(vm: JournalViewModel, wide: Boolean) {
             transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(150))).using(SizeTransform(clip = false)) },
             label = "goalsEdit",
         ) { editing ->
-            when {
-                editing -> JCard { GoalEditor(vm) }
-                wide -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f)) { GoalSection(vm, "m", "This month") }
-                    Column(Modifier.weight(1f)) { GoalSection(vm, "y", "This year") }
-                }
-                else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GoalSection(vm, "m", "This month")
-                    GoalSection(vm, "y", "This year")
+            if (editing) JCard { GoalEditor(vm) } else GoalBoard(vm, wide)
+        }
+    }
+}
+
+/**
+ * Goals for now (this month, quarter and year) are always open. Goals set for a
+ * later year, or a later quarter of this one, sit in a folded card per year, and
+ * finished periods go in a folded "Earlier" card.
+ */
+@Composable
+private fun GoalBoard(vm: JournalViewModel, wide: Boolean) {
+    val today = vm.today
+    val goals = vm.journal.goals
+    val byWhen = goals.groupBy { Logic.goalWhen(it, today) }
+    val now = byWhen[Logic.When.Now].orEmpty()
+    val month = now.filter { it.monthly }
+    val quarter = now.filter { it.period == "q" }
+    val year = now.filter { it.period == "y" }
+    val later = byWhen[Logic.When.Later].orEmpty().groupBy { Logic.goalSpan(it, today).first.year }.toSortedMap()
+    val past = byWhen[Logic.When.Past].orEmpty()
+    val q = Logic.quarterKey(today)
+
+    @Composable fun monthCard() = GoalSection(vm, "This month", month)
+    @Composable fun quarterCard() = GoalSection(vm, "This quarter · ${Logic.quarterLabel(q)}", quarter, "No goals for this quarter.")
+    @Composable fun yearCard() = GoalSection(vm, "This year · ${today.year}", year)
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { monthCard(); quarterCard() }
+            Column(Modifier.weight(1f)) { yearCard() }
+        } else {
+            monthCard(); quarterCard(); yearCard()
+        }
+        later.forEach { (y, gs) ->
+            key(y) { FoldCard(vm, if (y == today.year) "Later in $y" else "$y", gs) { GoalsByPeriod(vm, gs, wide) } }
+        }
+        if (past.isNotEmpty()) FoldCard(vm, "Earlier", past) {
+            past.sortedByDescending { Logic.goalSpan(it, today).first }.forEach { g ->
+                key(g.id) {
+                    Muted(if (g.period == "q") Logic.quarterLabel(g.due) else g.due, Modifier.padding(bottom = 2.dp))
+                    GoalCounter(vm, g)
                 }
             }
         }
@@ -75,13 +134,61 @@ fun GoalsScreen(vm: JournalViewModel, wide: Boolean) {
 }
 
 @Composable
-private fun GoalSection(vm: JournalViewModel, period: String, title: String) {
+private fun GoalSection(vm: JournalViewModel, title: String, goals: List<Goal>, empty: String = "No goals yet. Tap Edit to add one.") {
     JCard {
         Heading(title)
         Spacer(Modifier.height(10.dp))
-        val goals = vm.journal.goals.filter { it.period == period }
-        if (goals.isEmpty()) Muted("No goals yet. Tap Edit to add one.")
+        if (goals.isEmpty()) Muted(empty)
         goals.forEach { g -> key(g.id) { GoalCounter(vm, g) } }
+    }
+}
+
+/** A year's goals: the whole-year ones first, then each quarter. On tablets they sit side by side. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GoalsByPeriod(vm: JournalViewModel, gs: List<Goal>, wide: Boolean) {
+    val groups = buildList {
+        gs.filter { it.period == "y" }.takeIf { it.isNotEmpty() }?.let { add("Whole year" to it) }
+        gs.filter { it.period == "q" }.groupBy { it.due }.toSortedMap().forEach { (due, l) ->
+            add("Q${due.last()} · ${quarterMonths[due.last() - '1']}" to l)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cols = if (wide && groups.size > 1) 2 else 1
+        val w = (maxWidth - 24.dp * (cols - 1)) / cols
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            groups.forEach { (title, l) ->
+                Column(Modifier.width(w)) {
+                    Muted(title, Modifier.padding(bottom = 6.dp))
+                    l.forEach { g -> key(g.id) { GoalCounter(vm, g) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoldCard(vm: JournalViewModel, title: String, gs: List<Goal>, content: @Composable () -> Unit) {
+    val t = LocalJournalTheme.current
+    var open by rememberSaveable(title) { mutableStateOf(false) }
+    val done = gs.count { Logic.goalValue(vm.journal, it, vm.today) >= it.target }
+    val turn by animateFloatAsState(if (open) 90f else 0f, label = "fold")
+    JCard {
+        SpacedRow(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(t.radius.coerceAtLeast(6.dp)))
+                .clickable(role = Role.Button, onClickLabel = if (open) "Fold" else "Unfold") { open = !open }
+                .defaultMinSize(minHeight = 44.dp)
+                .semantics(mergeDescendants = true) { stateDescription = if (open) "unfolded" else "folded" },
+        ) {
+            Text("›", Modifier.graphicsLayer { rotationZ = turn }, color = t.muted, fontSize = 20.sp)
+            Heading(title, Modifier.weight(1f))
+            Muted("${gs.size} ${if (gs.size == 1) "goal" else "goals"}" + if (done > 0) " · $done done" else "")
+        }
+        AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column(Modifier.padding(top = 10.dp)) { content() }
+        }
     }
 }
 
@@ -137,16 +244,16 @@ private fun GoalEditor(vm: JournalViewModel) {
         JButton(if (reorder) "✎ Edit details" else "⇅ Reorder") { reorder = !reorder }
         if (reorder) {
             Muted("Drag ≡ to change the order.")
-            listOf("m" to "This month", "y" to "This year").forEach { (p, title) ->
+            listOf("m" to "Monthly", "q" to "Quarterly", "y" to "Yearly").forEach { (p, title) ->
                 val gs = vm.journal.goals.filter { it.period == p }
                 if (gs.isNotEmpty()) {
                     Muted(title)
-                    ReorderList(gs.map { ReorderItem(it.id, it.label) }, vm::reorderGoals)
+                    ReorderList(gs.map { ReorderItem(it.id, it.label + if (it.due.isEmpty()) "" else "  ·  " + dueLabel(it.due).removePrefix("in ")) }, vm::reorderGoals)
                 }
             }
             return@Column
         }
-        Muted("Rename goals, set targets and choose monthly or yearly. Tap ✕ then “Sure?” to delete.")
+        Muted("Rename goals, set targets, and choose monthly, quarterly or yearly and when they're due. Tap ✕ then “Sure?” to delete.")
         vm.journal.goals.forEach { g ->
             key(g.id) {
                 Column(
@@ -159,6 +266,9 @@ private fun GoalEditor(vm: JournalViewModel) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TargetField(g) { vm.setGoalTarget(g.id, it) }
                         Picker(g.period, periods, ::periodLabel, description = "Period") { vm.setGoalPeriod(g.id, it) }
+                        if (!g.monthly) Picker(g.due, dueOptions(g.period, vm.today, g.due), ::dueLabel, description = "When") {
+                            vm.setGoalDue(g.id, it)
+                        }
                         DeleteButton(vm, g.id) { vm.deleteGoal(g.id) }
                     }
                 }
@@ -193,6 +303,7 @@ private fun NewGoalRow(vm: JournalViewModel) {
     var name by remember { mutableStateOf("") }
     var target by remember { mutableStateOf("1") }
     var period by remember { mutableStateOf("m") }
+    var due by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
         JTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = "New goal…")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,10 +311,11 @@ private fun NewGoalRow(vm: JournalViewModel) {
                 target, { v -> target = v.filter { it.isDigit() }.take(9) }, Modifier.width(130.dp),
                 label = "Target", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
-            Picker(period, periods, ::periodLabel, description = "New goal period") { period = it }
+            Picker(period, periods, ::periodLabel, description = "New goal period") { period = it; due = vm.defaultDue(it) }
+            if (period != "m") Picker(due, dueOptions(period, vm.today, due), ::dueLabel, description = "New goal due") { due = it }
             JButton("Add", filled = true) {
                 if (name.isNotBlank()) {
-                    vm.addGoal(name, target.toLongOrNull() ?: 1, period)
+                    vm.addGoal(name, target.toLongOrNull() ?: 1, period, due)
                     name = ""; target = "1"
                 }
             }

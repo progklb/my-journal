@@ -1,6 +1,6 @@
 # My Journal (Android)
 
-**Version 0.3**
+**Version 0.4**
 
 A personal daily journal and habit tracker for Android: tick off habits, log mood,
 weight and a few lines about your day, count up monthly and yearly goals, and see
@@ -24,9 +24,9 @@ offline and has no INTERNET permission.
 |---|---|
 | ![Snap of the week on tablet](docs/screenshots/tablet-snap.png) | ![Year in snaps on tablet](docs/screenshots/tablet-year-in-snaps.png) |
 
-| Perfect week |
-|---|
-| ![Perfect week celebration](docs/screenshots/tablet-perfect-week.png) |
+| Perfect week | Goals by year and quarter |
+|---|---|
+| ![Perfect week celebration](docs/screenshots/tablet-perfect-week.png) | ![Goals for later years](docs/screenshots/tablet-goals-years.png) |
 
 **Phone**
 
@@ -38,7 +38,7 @@ The screenshots use made-up demo data.
 
 ## Install
 
-Download `my-journal-0.3.apk` from the GitHub release and open it on your device.
+Download `my-journal-0.4.apk` from the GitHub release and open it on your device.
 You'll need to allow installs from that source. It runs on Android 8.0 (API 26) and up.
 
 ## What's in it
@@ -63,8 +63,10 @@ You'll need to allow installs from that source. It runs on Android 8.0 (API 26) 
   in the app's private storage. The app needs no camera or storage permission: it
   uses the camera app and Android's photo picker. **Year in snaps** (from Trends) shows a
   whole year's photos and saves them as one collage picture.
-- **Goals**: monthly and yearly counters, each showing whether it's on track or behind
-  for the time of month or year. Each step is `target ≥ 100 ? round(target/10) : 1`.
+- **Goals**: monthly, quarterly and yearly counters, each showing whether it's on track or
+  behind for the time left. Yearly goals can be set for a particular year or repeat every year,
+  and quarterly goals for a particular quarter. The page shows this month, this quarter and this
+  year; later years fold away in their own cards, and finished periods go under "Earlier". Each step is `target ≥ 100 ? round(target/10) : 1`.
 - **Trends**: Week or Month range, three stat cards, a habit grid with % and
   streaks, a by-area breakdown, and a weight chart.
 - **Settings** (gear icon on phones, rail item on tablets): theme picker (with an option to

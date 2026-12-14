@@ -146,4 +146,25 @@ class LogicTest {
         assertEquals(62.5, a.weightGoal, 0.0)
         assertEquals(a, Journal.parse(a.toJson().toString()))
     }
+
+    @Test fun datedAndQuarterlyGoals() {
+        val d = LocalDate.of(2026, 12, 14)
+        val q = Goal("q", "Q", 3, "q", 1, "2027-Q2")
+        val y = Goal("y", "Y", 6, "y", 1, "2027")
+        assertEquals("2027-Q2:q", Logic.goalKey(q, d))
+        assertEquals("2027:y", Logic.goalKey(y, d))
+        assertEquals(LocalDate.of(2027, 4, 1) to LocalDate.of(2027, 6, 30), Logic.goalSpan(q, d))
+        assertEquals(Logic.When.Later, Logic.goalWhen(q, d))
+        assertEquals(Logic.When.Now, Logic.goalWhen(q, LocalDate.of(2027, 6, 30)))
+        assertEquals(Logic.When.Past, Logic.goalWhen(Goal("o", "O", 1, "y", 1, "2025"), d))
+        assertEquals(null, Logic.pace(Journal(), q, d))
+        // Day 45 of 91 with nothing done is behind; the old every-year goals keep their keys.
+        assertTrue(Logic.pace(Journal(), q, LocalDate.of(2027, 5, 15))!!.behind)
+        assertEquals("2026:bk", Logic.goalKey(Goal("bk", "Books", 6, "y", 1), d))
+        assertEquals("2026-Q4", Logic.quarterKey(d))
+        val j = Journal(goals = listOf(q, y, Goal("bk", "Books", 6, "y", 1)))
+        val back = Journal.parse(j.toJson().toString())
+        assertEquals(j.goals, back.goals)
+        assertEquals(5, j.toJson().getJSONArray("G").getJSONArray(2).length())
+    }
 }

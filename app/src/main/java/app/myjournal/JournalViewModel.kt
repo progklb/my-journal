@@ -211,11 +211,16 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
     fun setGoalTarget(id: String, t: Long) = editGoal(id) {
         val n = t.coerceAtLeast(1); it.copy(target = n, step = Goal.stepFor(n))
     }
-    fun setGoalPeriod(id: String, p: String) = editGoal(id) { it.copy(period = p) }
-    fun addGoal(l: String, t: Long, p: String) {
+    /** A new period starts at the current quarter or year. */
+    fun setGoalPeriod(id: String, p: String) = editGoal(id) {
+        if (it.period == p) it else it.copy(period = p, due = defaultDue(p))
+    }
+    fun setGoalDue(id: String, due: String) = editGoal(id) { it.copy(due = due) }
+    fun defaultDue(p: String) = when (p) { "q" -> Logic.quarterKey(today); "y" -> today.year.toString(); else -> "" }
+    fun addGoal(l: String, t: Long, p: String, due: String) {
         if (l.isBlank()) return
         val n = t.coerceAtLeast(1)
-        updateGoals { it.add(Goal(Logic.newId("g"), l.trim(), n, p, Goal.stepFor(n))) }
+        updateGoals { it.add(Goal(Logic.newId("g"), l.trim(), n, p, Goal.stepFor(n), if (p == "m") "" else due)) }
     }
     fun deleteGoal(id: String) { armed = ""; updateGoals { l -> l.removeAll { it.id == id } } }
 

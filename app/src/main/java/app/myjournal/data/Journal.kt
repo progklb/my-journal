@@ -178,17 +178,27 @@ data class Goal(
     val id: String,
     val label: String,
     val target: Long,
-    /** "m" monthly or "y" yearly. */
+    /** "m" monthly, "q" quarterly or "y" yearly. */
     val period: String,
     val step: Long,
+    /**
+     * When it's due: "2027" for a yearly goal, "2027-Q2" for a quarterly one. Empty for
+     * monthly goals and for yearly goals that repeat every year (the only kind before v0.4).
+     */
+    val due: String = "",
 ) {
     val monthly: Boolean get() = period == "m"
 
     fun toJson(): JSONArray = JSONArray().apply {
         put(id); put(label); put(target); put(period); put(step)
+        // Only goals with a set year or quarter carry a sixth item, so older data is written unchanged.
+        if (due.isNotEmpty()) put(due)
     }
 
     companion object {
+        val YEAR = Regex("""\d{4}""")
+        val QUARTER = Regex("""\d{4}-Q[1-4]""")
+
         fun stepFor(target: Long): Long = if (target >= 100) Math.round(target / 10.0) else 1
 
         fun fromJson(a: JSONArray): Goal {
@@ -196,9 +206,14 @@ data class Goal(
             val target = (a.opt(2) as? Number)?.toLong()?.coerceAtLeast(1)
                 ?: throw IllegalArgumentException("Goal \"${a.optString(1)}\" has no numeric target")
             val period = a.optString(3)
-            require(period == "m" || period == "y") { "Goal \"${a.optString(1)}\" period must be m or y" }
+            require(period == "m" || period == "q" || period == "y") { "Goal \"${a.optString(1)}\" period must be m, q or y" }
             val step = (a.opt(4) as? Number)?.toLong()?.takeIf { it > 0 } ?: stepFor(target)
-            return Goal(a.optString(0), a.optString(1), target, period, step)
+            val due = a.optString(5, "")
+            when (period) {
+                "q" -> require(QUARTER.matches(due)) { "Goal \"${a.optString(1)}\" needs a quarter like 2027-Q2" }
+                "y" -> require(due.isEmpty() || YEAR.matches(due)) { "Goal \"${a.optString(1)}\" has an invalid year \"$due\"" }
+            }
+            return Goal(a.optString(0), a.optString(1), target, period, step, if (period == "m") "" else due)
         }
     }
 }

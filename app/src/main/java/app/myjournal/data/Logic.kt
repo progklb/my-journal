@@ -89,7 +89,37 @@ object Logic {
 
     fun goalKey(g: Goal, today: LocalDate): String {
         val t = today.key()
-        return (if (g.monthly) t.substring(0, 7) else t.substring(0, 4)) + ":" + g.id
+        return (if (g.monthly) t.substring(0, 7) else g.due.ifEmpty { t.substring(0, 4) }) + ":" + g.id
+    }
+
+    fun quarter(day: LocalDate) = (day.monthValue - 1) / 3 + 1
+    fun quarterKey(day: LocalDate) = "${day.year}-Q${quarter(day)}"
+
+    /** "2027-Q2" as "Q2 2027". */
+    fun quarterLabel(key: String) = "Q${key.last()} ${key.take(4)}"
+
+    /** First and last day of the period a goal counts in, as seen on [today]. */
+    fun goalSpan(g: Goal, today: LocalDate): Pair<LocalDate, LocalDate> {
+        val start = when {
+            g.monthly -> today.withDayOfMonth(1)
+            g.period == "q" -> LocalDate.of(g.due.take(4).toInt(), (g.due.last() - '1') * 3 + 1, 1)
+            g.due.isNotEmpty() -> LocalDate.of(g.due.toInt(), 1, 1)
+            else -> today.withDayOfYear(1)
+        }
+        val end = when {
+            g.monthly -> start.plusMonths(1)
+            g.period == "q" -> start.plusMonths(3)
+            else -> start.plusYears(1)
+        }.minusDays(1)
+        return start to end
+    }
+
+    /** Where a goal sits on the Goals page relative to [today]. */
+    enum class When { Now, Later, Past }
+
+    fun goalWhen(g: Goal, today: LocalDate): When {
+        val (start, end) = goalSpan(g, today)
+        return when { today < start -> When.Later; today > end -> When.Past; else -> When.Now }
     }
 
     fun goalValue(j: Journal, g: Goal, today: LocalDate) = j.counters[goalKey(g, today)] ?: 0L
@@ -147,9 +177,10 @@ object Logic {
      */
     fun pace(j: Journal, g: Goal, today: LocalDate): Pace? {
         val v = goalValue(j, g, today)
-        if (v >= g.target) return null
-        val day = if (g.monthly) today.dayOfMonth else today.dayOfYear
-        val len = if (g.monthly) today.lengthOfMonth() else today.lengthOfYear()
+        if (v >= g.target || goalWhen(g, today) != When.Now) return null
+        val (start, end) = goalSpan(g, today)
+        val day = (today.toEpochDay() - start.toEpochDay() + 1).toInt()
+        val len = (end.toEpochDay() - start.toEpochDay() + 1).toInt()
         val elapsed = day.toDouble() / len
         return Pace(v + g.step <= g.target * elapsed || elapsed >= 0.85, g.target - v, len - day)
     }
