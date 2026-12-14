@@ -20,10 +20,6 @@ offline and has no INTERNET permission.
 |---|---|
 | ![Goals on tablet](docs/screenshots/tablet-goals.png) | ![Settings on tablet](docs/screenshots/tablet-settings.png) |
 
-| Snap of the week | Year in snaps |
-|---|---|
-| ![Snap of the week on tablet](docs/screenshots/tablet-snap.png) | ![Year in snaps on tablet](docs/screenshots/tablet-year-in-snaps.png) |
-
 | Perfect week | Goals by year and quarter |
 |---|---|
 | ![Perfect week celebration](docs/screenshots/tablet-perfect-week.png) | ![Goals for later years](docs/screenshots/tablet-goals-years.png) |
@@ -54,19 +50,8 @@ You'll need to allow installs from that source. It runs on Android 8.0 (API 26) 
     for weekly habits).
   - Weekly habits that are running out of days are listed at the top, with any focus
     you set in last week's review.
-- **Weekly review**: on Sundays, pick your best habit, set a focus for next week and add
-  the week's snap, or skip it. If you miss Sunday, Monday offers it once more.
-- **Snap of the week** (Today tab, under the journal): if you want, add one photo for
-  each Monday-to-Sunday week, taken with the camera or picked from the gallery, with an
-  optional caption. It's shown in an instant-film frame. Recent snaps line up on the
-  Trends tab; tap one to jump to that week. Photos are saved as downscaled JPEGs (1600px)
-  in the app's private storage. The app needs no camera or storage permission: it
-  uses the camera app and Android's photo picker. **Year in snaps** (from Trends) shows a
-  whole year's photos and saves them as one collage picture.
-- **Plan**: a to-do list and tomorrow's plan (tomorrow's items show on Today when the day comes),
-  plus a Sunday brain dump and a month review. Their prompts live in `data/Prompts.kt`.
-- **Mood tree** (Trends): mood is picked as a colour on Today, and each day adds a leaf in that
-  colour to a tree, for this month or this year.
+- **Weekly review**: on Sundays, pick your best habit, and set a focus for next week,
+  or skip it. If you miss Sunday, Monday offers it once more.
 - **Goals**: monthly, quarterly and yearly counters, each showing whether it's on track or
   behind for the time left. ＋ New goal asks when it's due: every month, every year, by the end of a
   given year, or a given quarter. Yearly goals can be set for a particular year or repeat every year,
@@ -76,8 +61,8 @@ You'll need to allow installs from that source. It runs on Android 8.0 (API 26) 
   streaks, a by-area breakdown, and a weight chart.
 - **Settings** (gear icon on phones, rail item on tablets): theme picker (with an option to
   follow the device's light or dark mode), weight goal in kg or lb, and
-  JSON export and import in the web version's `gj` format, plus "With photos",
-  a zip of `gj.json` and the `snaps/` photos. Import accepts either.
+  JSON export and import in the web version's `gj` format. If photos from the old Snap of the week
+  feature are saved, "With photos" also makes a zip of `gj.json` and the `snaps/` photos. Import accepts either.
 
 ### Layout
 - Phones (< 600dp): bottom navigation, single column.

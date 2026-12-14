@@ -40,7 +40,6 @@ fun ReviewCard(vm: JournalViewModel) {
         else -> return
     }
     key(week) {
-        val snaps = rememberSnapActions(vm, week)
         val start = week.toDate()
         val days = (0L..6L).map { start.plusDays(it) }
         val review = j.reviews[week] ?: Review()
@@ -80,10 +79,6 @@ fun ReviewCard(vm: JournalViewModel) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         JButton("Finish review", filled = true) {
                             vm.updateReview(week) { it.copy(best = (best ?: active.firstOrNull())?.id.orEmpty(), closed = true) }
-                        }
-                        if (j.snaps[week] == null) {
-                            JButton("📷 Take snap") { snaps.take() }
-                            JButton("🖼 Pick snap") { snaps.pick() }
                         }
                         JButton("Skip") { vm.updateReview(week) { Review(closed = true) } }
                     }

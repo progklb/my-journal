@@ -106,18 +106,19 @@ fun SettingsScreen(vm: JournalViewModel) {
             Heading("Backup & move devices")
             Spacer(Modifier.height(6.dp))
             Muted(
-                "Export saves days, habits, goals and counters as a JSON file in the web version's format. " +
-                    "\"With photos\" makes a zip that also holds your snaps of the week. Import takes either, and " +
-                    "replaces what's in the app (a JSON file without photos keeps the snaps you have)."
+                "Export saves your whole journal as a JSON file in the web version's format. Import replaces " +
+                    "what's in the app with a file you exported." +
+                    // Snap of the week is gone, but photos taken before stay saved and can still be backed up.
+                    if (vm.journal.snaps.isEmpty()) "" else " \"With photos\" also includes your old snaps of the week."
             )
             Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 JButton("⇪ Export", filled = true) { exporter.launch("journal-${LocalDate.now()}.json") }
-                JButton("⇪ With photos") { zipExporter.launch("journal-${LocalDate.now()}.zip") }
+                if (vm.journal.snaps.isNotEmpty()) JButton("⇪ With photos") { zipExporter.launch("journal-${LocalDate.now()}.zip") }
                 JButton("⇩ Import") { importer.launch(arrayOf("application/json", "application/zip", "text/plain", "*/*")) }
             }
             Spacer(Modifier.height(10.dp))
-            Muted("Your journal and photos are stored only on this device and are included in Android's automatic backup.")
+            Muted("Your journal is stored only on this device and are included in Android's automatic backup.")
         }
     }
 }

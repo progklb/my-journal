@@ -76,7 +76,6 @@ fun TrendsScreen(vm: JournalViewModel, wide: Boolean) {
                     MoodTree(vm)
                     ByArea(vm, days)
                     WeightChart(vm)
-                    SnapStrip(vm)
                 }
             }
         } else {
@@ -84,7 +83,6 @@ fun TrendsScreen(vm: JournalViewModel, wide: Boolean) {
             MoodTree(vm)
             ByArea(vm, days)
             WeightChart(vm)
-            SnapStrip(vm)
         }
     }
 }
