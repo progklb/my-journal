@@ -17,6 +17,9 @@ and keeps your data.
   year or a particular quarter. Move a 2026 goal to Q1 2027, for example, and its progress so far moves with it.
 - **A neater Goals page.** This month and This quarter sit side by side, with This year in full width below,
   its goals two to a row. In the folded cards for later years, quarters now come first and whole-year goals last.
+- **The habit grid fills in from the left.** Week now shows this Monday to Sunday and Month shows the 1st to the
+  end of the month, so each day stays in its place and the grid fills in left to right. Today is outlined,
+  days still to come are faint, and the stats count only the days so far.
 - **Journal first on Today.** The journal box now sits at the top of "How was today?", above the mood
   colours and weight.
 
@@ -35,6 +38,10 @@ Saved in [`screenshots/`](screenshots/), using sample data.
 **Quarters before the whole year in a later year's card**
 
 ![The 2027 card with Q2 first and the whole year after](screenshots/tablet-later-year-order.png)
+
+**The habit grid for December, filling in from the 1st**
+
+![Habit grid for the month, with today outlined](screenshots/tablet-habit-grid-month.png)
 
 **Editing a whole section**
 

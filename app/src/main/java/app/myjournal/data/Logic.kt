@@ -54,6 +54,13 @@ object Logic {
         return TodayProgress(a.count { it.id in ticked }, a.size)
     }
 
+    /** Every day of this calendar week (Monday first) for 7, or of this month otherwise, future days included. */
+    fun periodDays(today: LocalDate, range: Int): List<LocalDate> {
+        val start = if (range == 7) weekStart(today) else today.withDayOfMonth(1)
+        val n = if (range == 7) 7 else today.lengthOfMonth()
+        return (0 until n).map { start.plusDays(it.toLong()) }
+    }
+
     fun rangeDays(today: LocalDate, range: Int): List<LocalDate> = (range - 1 downTo 0).map { today.minusDays(it.toLong()) }
 
     private fun expected(h: Habit, range: Int) = h.target * range / 7.0

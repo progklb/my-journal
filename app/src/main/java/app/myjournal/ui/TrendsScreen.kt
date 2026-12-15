@@ -60,18 +60,27 @@ import app.myjournal.data.Logic
 import java.time.format.TextStyle
 import java.util.Locale
 
+private val shortDate = java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+
 @Composable
 fun TrendsScreen(vm: JournalViewModel, wide: Boolean) {
-    val days = remember(vm.today, vm.range) { Logic.rangeDays(vm.today, vm.range) }
+    // This calendar week or month, so the grid fills in from the left as the days go by.
+    // Stats count only the days so far.
+    val period = remember(vm.today, vm.range) { Logic.periodDays(vm.today, vm.range) }
+    val days = remember(period, vm.today) { period.filter { it <= vm.today } }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SpacedRow(Modifier.padding(bottom = 6.dp)) {
-            Heading("Last ${vm.range} days", Modifier.weight(1f), size = 17.sp)
+            Heading(
+                if (vm.range == 7) "This week · " + period.first().format(shortDate) + " – " + period.last().format(shortDate)
+                else vm.today.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
+                Modifier.weight(1f), size = 17.sp,
+            )
             RangeToggle(vm.range, vm::pickRange)
         }
         Stats(vm, days)
         if (wide) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1.55f)) { HabitGrid(vm, days) }
+                Column(Modifier.weight(1.55f)) { HabitGrid(vm, period) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MoodTree(vm)
                     ByArea(vm, days)
@@ -79,7 +88,7 @@ fun TrendsScreen(vm: JournalViewModel, wide: Boolean) {
                 }
             }
         } else {
-            HabitGrid(vm, days)
+            HabitGrid(vm, period)
             MoodTree(vm)
             ByArea(vm, days)
             WeightChart(vm)
@@ -186,14 +195,14 @@ private fun HabitGrid(vm: JournalViewModel, days: List<java.time.LocalDate>) {
                     val label = if (days.size == 7)
                         d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()) + d.dayOfMonth
                     else d.dayOfMonth.toString()
-                    Text(label, Modifier.width(CELL), color = t.muted, fontSize = 9.sp, textAlign = TextAlign.Center, maxLines = 1)
+                    Text(label, Modifier.width(CELL), color = if (d == vm.today) t.text else t.muted, fontSize = 9.sp, textAlign = TextAlign.Center, maxLines = 1)
                 }
                 Text("%", Modifier.width(34.dp), color = t.muted, fontSize = 10.sp, textAlign = TextAlign.End)
                 Text("🔥", Modifier.width(34.dp), fontSize = 10.sp, textAlign = TextAlign.End)
             }
             active.forEach { h ->
                 val color = Color(Defaults.category(h.category).color)
-                val pct = Logic.habitPercent(j, h, days)
+                val pct = Logic.habitPercent(j, h, days.filter { it <= vm.today })
                 val streak = Logic.streakLabel(j, h, vm.today)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(GAP),
@@ -211,10 +220,12 @@ private fun HabitGrid(vm: JournalViewModel, days: List<java.time.LocalDate>) {
                     }
                     days.forEachIndexed { i, d ->
                         val done = Logic.isDone(j, d, h.id)
+                        val ahead = d > vm.today
                         Box(
                             Modifier
                                 .size(CELL)
-                                .graphicsLayer { val r = reveal(i); alpha = r; scaleX = 0.4f + 0.6f * r; scaleY = scaleX }
+                                .graphicsLayer { val r = reveal(i); alpha = r * if (ahead) 0.35f else 1f; scaleX = 0.4f + 0.6f * r; scaleY = scaleX }
+                                .then(if (d == vm.today) Modifier.border(1.5.dp, t.text, RoundedCornerShape(4.dp)) else Modifier)
                                 .background(if (done) color else t.border, RoundedCornerShape(4.dp))
                         )
                     }
