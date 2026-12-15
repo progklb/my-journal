@@ -483,6 +483,14 @@ private fun DayCard(vm: JournalViewModel) {
     val e = vm.journal.days[vm.viewed.key()] ?: DayEntry()
     JCard {
         Heading("How was today?")
+        // The journal comes first; mood and weight follow.
+        Spacer(Modifier.height(10.dp))
+        JTextField(
+            e.note, vm::setNote, Modifier.fillMaxWidth(),
+            placeholder = "A few lines about your day: wins, struggles, what you’re grateful for…",
+            singleLine = false, minLines = 6, label = "Journal",
+        )
+        Spacer(Modifier.height(14.dp))
         Muted("Pick a colour. Each day adds a leaf in that colour to your mood tree on Trends.", Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(8.dp))
         // Wraps onto a second row on narrow screens; each choice keeps the same width.
@@ -547,11 +555,5 @@ private fun DayCard(vm: JournalViewModel) {
             )
             Muted("goal ${Logic.oneDp(Logic.fromKg(vm.journal.weightGoal, unit))}")
         }
-        Spacer(Modifier.height(12.dp))
-        JTextField(
-            e.note, vm::setNote, Modifier.fillMaxWidth(),
-            placeholder = "A few lines about your day: wins, struggles, what you’re grateful for…",
-            singleLine = false, minLines = 6, label = "Journal",
-        )
     }
 }

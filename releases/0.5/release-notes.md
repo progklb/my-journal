@@ -13,6 +13,8 @@ and keeps your data.
   goal matters, list its steps (one per line) and pin it to this week's focus, all before you tap Add.
 - **Move a goal to another year or quarter.** Open a goal's details and use the **Due** picker to move it to
   every month, every year, a set year or a particular quarter. Any progress so far moves with it.
+- **Journal first on Today.** The journal box now sits at the top of "How was today?", above the mood
+  colours and weight.
 
 ## Screenshots
 
@@ -25,3 +27,7 @@ Saved in [`screenshots/`](screenshots/), using sample data.
 **Moving a goal with the Due picker**
 
 ![The Due picker in a goal's details](screenshots/tablet-goal-due-picker.png)
+
+**Journal first on Today**
+
+![The journal box above the mood colours](screenshots/tablet-journal-first.png)
