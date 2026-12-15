@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myjournal.JournalViewModel
 import app.myjournal.data.Goal
+import androidx.compose.animation.animateContentSize
 import app.myjournal.data.GoalExtra
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
@@ -99,26 +100,17 @@ fun GoalsScreen(vm: JournalViewModel, wide: Boolean) {
     var adding by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SpacedRow(Modifier.padding(bottom = 4.dp)) {
-            Muted(if (vm.editing) "Editing goals" else "Tap + / − to track progress", Modifier.weight(1f))
-            if (!vm.editing) JButton(if (adding) "Cancel" else "＋ New goal", filled = !adding) { adding = !adding }
-            JButton(if (vm.editing) "Done" else "✎ Edit", filled = vm.editing) { vm.toggleEdit() }
+            Muted("Tap + / − to track progress, ✎ to edit a goal", Modifier.weight(1f))
+            JButton(if (adding) "Cancel" else "＋ New goal", filled = !adding) { adding = !adding }
         }
-        AnimatedContent(
-            vm.editing,
-            transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(150))).using(SizeTransform(clip = false)) },
-            label = "goalsEdit",
-        ) { editing ->
-            if (editing) JCard { GoalEditor(vm) } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                AnimatedVisibility(adding, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    JCard {
-                        Heading("New goal")
-                        Spacer(Modifier.height(10.dp))
-                        AddGoalForm(vm, "m") { adding = false }
-                    }
-                }
-                GoalBoard(vm, wide)
+        AnimatedVisibility(adding, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            JCard {
+                Heading("New goal")
+                Spacer(Modifier.height(10.dp))
+                AddGoalForm(vm, "m") { adding = false }
             }
         }
+        GoalBoard(vm, wide)
     }
 }
 
@@ -174,11 +166,20 @@ private fun GoalBoard(vm: JournalViewModel, wide: Boolean) {
 
 @Composable
 private fun GoalSection(vm: JournalViewModel, title: String, goals: List<Goal>, empty: String = "No goals yet.", addFor: String? = null) {
-    JCard {
-        Heading(title)
+    var edit by rememberSaveable(title) { mutableStateOf(false) }
+    var reorder by rememberSaveable(title) { mutableStateOf(false) }
+    JCard(Modifier.animateContentSize()) {
+        SpacedRow {
+            Heading(title, Modifier.weight(1f))
+            if (edit && goals.size > 1) JButton(if (reorder) "✎ Details" else "⇅ Reorder") { reorder = !reorder }
+            if (goals.isNotEmpty() || edit) JButton(if (edit) "Done" else "✎ Edit", filled = edit) { edit = !edit; reorder = false }
+        }
         Spacer(Modifier.height(10.dp))
         if (goals.isEmpty()) Muted(empty, Modifier.padding(bottom = 8.dp))
-        goals.forEach { g -> key(g.id) { GoalCounter(vm, g) } }
+        if (edit && reorder) {
+            Muted("Drag ≡ to change the order.", Modifier.padding(bottom = 6.dp))
+            ReorderList(goals.map { ReorderItem(it.id, it.label) }, vm::reorderGoals)
+        } else goals.forEach { g -> key(g.id) { GoalCounter(vm, g, edit = edit) } }
         if (addFor != null) AddGoalButton(vm, addFor, "＋ Add a goal for this year")
     }
 }
@@ -298,7 +299,9 @@ private fun FoldCard(vm: JournalViewModel, title: String, gs: List<Goal>, summar
 }
 
 @Composable
-internal fun GoalCounter(vm: JournalViewModel, g: Goal, details: Boolean = true) {
+internal fun GoalCounter(vm: JournalViewModel, g: Goal, details: Boolean = true, edit: Boolean = false) {
+    var self by rememberSaveable(g.id) { mutableStateOf(false) }
+    if (details && (edit || self)) { GoalEditCard(vm, g, done = if (edit) null else ({ self = false })); return }
     val t = LocalJournalTheme.current
     var open by rememberSaveable(g.id) { mutableStateOf(false) }
     val extra = vm.journal.goalExtras[g.id] ?: GoalExtra()
@@ -313,6 +316,14 @@ internal fun GoalCounter(vm: JournalViewModel, g: Goal, details: Boolean = true)
             Row {
                 // Labels are plain text in Compose, so there's nothing to escape (spec item 8.4).
                 Text(g.label, Modifier.weight(1f), color = t.text, fontSize = 15.sp)
+                if (details) Text(
+                    "✎",
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(role = Role.Button, onClickLabel = "Edit ${g.label}") { self = true }
+                        .padding(horizontal = 8.dp),
+                    color = t.accent, fontSize = 15.sp,
+                )
                 // The number rolls up or down depending on the direction of the change.
                 AnimatedContent(
                     v,
@@ -362,6 +373,35 @@ internal fun GoalCounter(vm: JournalViewModel, g: Goal, details: Boolean = true)
     }
 }
 
+/** Name, target, when it's due, and delete, for one goal. [done] closes it when it was opened on its own. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GoalEditCard(vm: JournalViewModel, g: Goal, done: (() -> Unit)?) {
+    val t = LocalJournalTheme.current
+    val w = Logic.whenOf(g)
+    Column(
+        Modifier
+            .padding(bottom = 10.dp)
+            .fillMaxWidth()
+            .border(1.dp, t.border, RoundedCornerShape(t.radius.coerceAtLeast(8.dp)))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        JTextField(g.label, { vm.renameGoal(g.id, it) }, Modifier.fillMaxWidth(), placeholder = "Goal name")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TargetField(g) { vm.setGoalTarget(g.id, it) }
+            Column {
+                Muted("Due", size = 12.sp)
+                Picker(w, whenOptions(vm.today).let { if (w in it) it else listOf(w) + it }, ::whenLabel, description = "When it's due") {
+                    vm.moveGoal(g.id, it); vm.toast = "“${g.label}” is now due ${whenLabel(it)}."
+                }
+            }
+            DeleteButton(vm, g.id) { vm.deleteGoal(g.id) }
+            if (done != null) JButton("Done", Modifier.align(Alignment.CenterVertically), filled = true) { done() }
+        }
+    }
+}
+
 /** The why, the steps and the weekly pin for one goal. */
 @Composable
 private fun GoalDetails(vm: JournalViewModel, g: Goal, extra: GoalExtra, pinned: Boolean) {
@@ -403,14 +443,6 @@ private fun GoalDetails(vm: JournalViewModel, g: Goal, extra: GoalExtra, pinned:
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             JButton(if (pinned) "📌 Unpin from this week" else "📌 Focus on this week", filled = !pinned) { vm.toggleFocus(g.id) }
-            // Move to another month, year or quarter; progress so far goes with it.
-            val w = Logic.whenOf(g)
-            SpacedRow(gap = 6.dp) {
-                Muted("Due")
-                Picker(w, whenOptions(vm.today).let { if (w in it) it else listOf(w) + it }, ::whenLabel, description = "Move to another year or quarter") {
-                    vm.moveGoal(g.id, it); vm.toast = "“${g.label}” is now due ${whenLabel(it)}."
-                }
-            }
         }
     }
 }
@@ -442,48 +474,6 @@ private fun GoalHistory(vm: JournalViewModel) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GoalEditor(vm: JournalViewModel) {
-    val t = LocalJournalTheme.current
-    var reorder by rememberSaveable { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        JButton(if (reorder) "✎ Edit details" else "⇅ Reorder") { reorder = !reorder }
-        if (reorder) {
-            Muted("Drag ≡ to change the order.")
-            listOf("m" to "Monthly", "q" to "Quarterly", "y" to "Yearly").forEach { (p, title) ->
-                val gs = vm.journal.goals.filter { it.period == p }
-                if (gs.isNotEmpty()) {
-                    Muted(title)
-                    ReorderList(gs.map { ReorderItem(it.id, it.label + if (it.due.isEmpty()) "" else "  ·  " + dueLabel(it.due).removePrefix("in ")) }, vm::reorderGoals)
-                }
-            }
-            return@Column
-        }
-        Muted("Rename goals, set targets, and choose monthly, quarterly or yearly and when they're due. Tap ✕ then “Sure?” to delete.")
-        vm.journal.goals.forEach { g ->
-            key(g.id) {
-                Column(
-                    Modifier
-                        .border(1.dp, t.border, RoundedCornerShape(t.radius.coerceAtLeast(8.dp)))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    JTextField(g.label, { vm.renameGoal(g.id, it) }, Modifier.fillMaxWidth(), placeholder = "Goal name")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TargetField(g) { vm.setGoalTarget(g.id, it) }
-                        Picker(g.period, periods, ::periodLabel, description = "Period") { vm.setGoalPeriod(g.id, it) }
-                        if (!g.monthly) Picker(g.due, dueOptions(g.period, vm.today, g.due), ::dueLabel, description = "Which year or quarter") {
-                            vm.setGoalDue(g.id, it)
-                        }
-                        DeleteButton(vm, g.id) { vm.deleteGoal(g.id) }
-                    }
-                }
-            }
-        }
-        NewGoalRow(vm)
-    }
-}
 
 /**
  * Target box. Like the web version's onchange, the value is applied when it
@@ -504,10 +494,3 @@ private fun TargetField(g: Goal, onSet: (Long) -> Unit) {
     )
 }
 
-@Composable
-private fun NewGoalRow(vm: JournalViewModel) {
-    Column(Modifier.padding(top = 4.dp)) {
-        Muted("New goal", Modifier.padding(bottom = 6.dp))
-        AddGoalForm(vm, "m") {}
-    }
-}

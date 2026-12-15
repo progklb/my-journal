@@ -11,8 +11,10 @@ and keeps your data.
 
 - **Why, steps and focus when you add a goal.** In "＋ New goal", tap "▸ Why, steps, focus" to write why the
   goal matters, list its steps (one per line) and pin it to this week's focus, all before you tap Add.
-- **Move a goal to another year or quarter.** Open a goal's details and use the **Due** picker to move it to
-  every month, every year, a set year or a particular quarter. Any progress so far moves with it.
+- **Edit goals where they are.** The Edit button at the top of Goals is gone. Instead, This month, This quarter
+  and This year each have their own **✎ Edit** (with ⇅ Reorder), and every goal has a small ✎ beside it.
+- **Change when a goal is due, any time.** The goal editor has a **Due** picker: every month, every year, a set
+  year or a particular quarter. Move a 2026 goal to Q1 2027, for example, and its progress so far moves with it.
 - **Journal first on Today.** The journal box now sits at the top of "How was today?", above the mood
   colours and weight.
 
@@ -24,9 +26,13 @@ Saved in [`screenshots/`](screenshots/), using sample data.
 
 ![New goal with why, steps and focus](screenshots/tablet-new-goal-details.png)
 
-**Moving a goal with the Due picker**
+**Editing a whole section**
 
-![The Due picker in a goal's details](screenshots/tablet-goal-due-picker.png)
+![This year's Edit button and goal editor](screenshots/tablet-section-edit.png)
+
+**Editing one goal with ✎, moved to Q1 2027**
+
+![One goal's editor with the Due picker](screenshots/tablet-goal-edit.png)
 
 **Journal first on Today**
 
