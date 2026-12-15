@@ -15,6 +15,8 @@ and keeps your data.
   and This year each have their own **✎ Edit** (with ⇅ Reorder), and every goal has a small ✎ beside it.
 - **Change when a goal is due, any time.** The goal editor has a **Due** picker: every month, every year, a set
   year or a particular quarter. Move a 2026 goal to Q1 2027, for example, and its progress so far moves with it.
+- **A neater Goals page.** This month and This quarter sit side by side, with This year in full width below,
+  its goals two to a row. In the folded cards for later years, quarters now come first and whole-year goals last.
 - **Journal first on Today.** The journal box now sits at the top of "How was today?", above the mood
   colours and weight.
 
@@ -25,6 +27,14 @@ Saved in [`screenshots/`](screenshots/), using sample data.
 **Why, steps and focus in the New goal form**
 
 ![New goal with why, steps and focus](screenshots/tablet-new-goal-details.png)
+
+**The new Goals layout**
+
+![Month and quarter side by side, the year below](screenshots/tablet-goals-layout.png)
+
+**Quarters before the whole year in a later year's card**
+
+![The 2027 card with Q2 first and the whole year after](screenshots/tablet-later-year-order.png)
 
 **Editing a whole section**
 

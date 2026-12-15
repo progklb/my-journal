@@ -132,14 +132,19 @@ private fun GoalBoard(vm: JournalViewModel, wide: Boolean) {
     val past = byWhen[Logic.When.Past].orEmpty()
     val q = Logic.quarterKey(today)
 
-    @Composable fun monthCard() = GoalSection(vm, "This month", month)
-    @Composable fun quarterCard() = GoalSection(vm, "This quarter · ${Logic.quarterLabel(q)}", quarter, "No goals for this quarter.")
-    @Composable fun yearCard() = GoalSection(vm, "This year · ${today.year}", year, addFor = "y:${today.year}")
+    @Composable fun monthCard(m: Modifier = Modifier) = GoalSection(vm, "This month", month, modifier = m)
+    @Composable fun quarterCard(m: Modifier = Modifier) =
+        GoalSection(vm, "This quarter · ${Logic.quarterLabel(q)}", quarter, "No goals for this quarter.", modifier = m)
+    @Composable fun yearCard(cols: Int = 1) = GoalSection(vm, "This year · ${today.year}", year, addFor = "y:${today.year}", cols = cols)
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { monthCard(); quarterCard() }
-            Column(Modifier.weight(1f)) { yearCard() }
+        // Shortest period first: month and quarter side by side, the year in full width below.
+        if (wide) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) { monthCard() }
+                Column(Modifier.weight(1f)) { quarterCard() }
+            }
+            yearCard(cols = 2)
         } else {
             monthCard(); quarterCard(); yearCard()
         }
@@ -165,10 +170,13 @@ private fun GoalBoard(vm: JournalViewModel, wide: Boolean) {
 }
 
 @Composable
-private fun GoalSection(vm: JournalViewModel, title: String, goals: List<Goal>, empty: String = "No goals yet.", addFor: String? = null) {
+private fun GoalSection(
+    vm: JournalViewModel, title: String, goals: List<Goal>, empty: String = "No goals yet.", addFor: String? = null,
+    modifier: Modifier = Modifier, cols: Int = 1,
+) {
     var edit by rememberSaveable(title) { mutableStateOf(false) }
     var reorder by rememberSaveable(title) { mutableStateOf(false) }
-    JCard(Modifier.animateContentSize()) {
+    JCard(modifier.animateContentSize()) {
         SpacedRow {
             Heading(title, Modifier.weight(1f))
             if (edit && goals.size > 1) JButton(if (reorder) "✎ Details" else "⇅ Reorder") { reorder = !reorder }
@@ -179,7 +187,13 @@ private fun GoalSection(vm: JournalViewModel, title: String, goals: List<Goal>, 
         if (edit && reorder) {
             Muted("Drag ≡ to change the order.", Modifier.padding(bottom = 6.dp))
             ReorderList(goals.map { ReorderItem(it.id, it.label) }, vm::reorderGoals)
-        } else goals.forEach { g -> key(g.id) { GoalCounter(vm, g, edit = edit) } }
+        } else goals.chunked(cols).forEach { row ->
+            // Two goals a row on wide screens for the full-width year card.
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                row.forEach { g -> key(g.id) { Column(Modifier.weight(1f)) { GoalCounter(vm, g, edit = edit) } } }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
         if (addFor != null) AddGoalButton(vm, addFor, "＋ Add a goal for this year")
     }
 }
@@ -254,10 +268,10 @@ private fun AddGoalForm(vm: JournalViewModel, preset: String, modifier: Modifier
 @Composable
 private fun GoalsByPeriod(vm: JournalViewModel, gs: List<Goal>, wide: Boolean) {
     val groups = buildList {
-        gs.filter { it.period == "y" }.takeIf { it.isNotEmpty() }?.let { add("Whole year" to it) }
         gs.filter { it.period == "q" }.groupBy { it.due }.toSortedMap().forEach { (due, l) ->
             add("Q${due.last()} · ${quarterMonths[due.last() - '1']}" to l)
         }
+        gs.filter { it.period == "y" }.takeIf { it.isNotEmpty() }?.let { add("Whole year" to it) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cols = if (wide && groups.size > 1) 2 else 1
