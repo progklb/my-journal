@@ -49,6 +49,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,17 +90,18 @@ fun TodayScreen(vm: JournalViewModel, wide: Boolean) {
     if (wide) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DateHeader(vm)
+            Glance(vm, wide)
             ReviewCard(vm)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1.15f)) { HabitsCard(vm) }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { FocusCard(vm); DayCard(vm) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { DayCard(vm) }
             }
         }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DateHeader(vm)
+            Glance(vm, wide)
             ReviewCard(vm)
-            FocusCard(vm)
             HabitsCard(vm)
             DayCard(vm)
         }
@@ -195,10 +198,7 @@ private fun HabitsCard(vm: JournalViewModel) {
                 transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(150))).using(SizeTransform(clip = false)) },
                 label = "habitsEdit",
             ) { editing ->
-                if (editing) HabitEditor(vm) else Column {
-                    HeadsUp(vm)
-                    HabitList(vm)
-                }
+                if (editing) HabitEditor(vm) else HabitList(vm)
             }
         }
         ConfettiBurst(burst, Modifier.matchParentSize())
@@ -206,34 +206,101 @@ private fun HabitsCard(vm: JournalViewModel) {
 }
 
 /** This week's focus from the last review, and weekly habits that are running out of days. */
+/**
+ * Today at a glance: the day's plan, this week's focus goals, reminders and
+ * habits running short, in one card. With nothing to show it's a single link
+ * to pick this week's focus.
+ */
 @Composable
-private fun HeadsUp(vm: JournalViewModel) {
+private fun Glance(vm: JournalViewModel, wide: Boolean) {
     val t = LocalJournalTheme.current
     val j = vm.journal
-    val lastWeek = vm.weekKey(vm.viewed.minusWeeks(1))
-    val focus = j.reviews[lastWeek]?.focus.orEmpty()
-    val tight = if (vm.viewed == vm.today) Logic.needsAttention(j, vm.today) else emptyList()
-    val planned = j.plans.filter { it.date == vm.viewed.key() && !it.done }
     val onToday = vm.viewed == vm.today
-    val dumpDue = onToday && vm.today.dayOfWeek == java.time.DayOfWeek.SUNDAY &&
-        j.brainDumps[vm.weekKey(vm.today)].orEmpty().values.none { it.isNotBlank() }
-    val reviewMonth = java.time.YearMonth.from(vm.today).let { if (vm.today.dayOfMonth <= 3) it.minusMonths(1) else it }
-    val reviewDue = onToday && (vm.today.dayOfMonth <= 3 || vm.today.lengthOfMonth() - vm.today.dayOfMonth <= 2) &&
-        j.monthReviews[reviewMonth.toString()].orEmpty().values.none { it.isNotBlank() }
-    if (focus.isBlank() && tight.isEmpty() && planned.isEmpty() && !dumpDue && !reviewDue) return
-    val shape = RoundedCornerShape(t.radius.coerceAtLeast(8.dp))
-    Column(
-        Modifier.fillMaxWidth().background(t.accent.copy(alpha = 0.12f), shape).border(1.dp, t.accent, shape).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (focus.isNotBlank()) Text("🎯 This week's focus: $focus", color = t.text, fontSize = 14.sp)
-        planned.forEach { Text("📌 Planned: ${it.text}", color = t.text, fontSize = 14.sp) }
-        if (dumpDue) Text("🧠 It's Sunday: time for a brain dump (Plan tab)", Modifier.clickable { vm.selectTab(app.myjournal.Tab.Plan) }, color = t.accent, fontSize = 14.sp)
-        if (reviewDue) Text("🗓 Month review for ${reviewMonth.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} is ready (Plan tab)",
-            Modifier.clickable { vm.selectTab(app.myjournal.Tab.Plan) }, color = t.accent, fontSize = 14.sp)
-        tight.forEach {
-            val days = if (it.daysLeft == 1) "last day" else "${it.daysLeft} days left"
-            Text("⏳ ${it.habit.title}: ${it.count}/${it.habit.target} this week, $days", color = t.text, fontSize = 14.sp)
+    val lastWeek = vm.weekKey(vm.viewed.minusWeeks(1))
+    val note = j.reviews[lastWeek]?.focus.orEmpty()
+    val tight = if (onToday) Logic.needsAttention(j, vm.today) else emptyList()
+    val planned = j.plans.filter { it.date == vm.viewed.key() }
+    val goals = vm.focusGoals()
+    val dump = onToday && vm.dumpPending
+    val review = onToday && vm.reviewPending
+    if (note.isBlank() && tight.isEmpty() && planned.isEmpty() && goals.isEmpty() && !dump && !review) {
+        Text(
+            "📌 Pick this week's focus goals",
+            Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button) { vm.selectTab(app.myjournal.Tab.Goals) }
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            color = t.accent, fontSize = 14.sp,
+        )
+        return
+    }
+    @Composable fun label(text: String) = Text(text, Modifier.padding(top = 6.dp, bottom = 2.dp), color = t.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    @Composable fun link(text: String, onClick: () -> Unit) = Text(
+        text, Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
+        color = t.accent, fontSize = 14.sp,
+    )
+    JCard(Modifier.animateContentSize()) {
+        Heading(if (onToday) "Today at a glance" else "At a glance")
+        if (dump || review) {
+            Spacer(Modifier.height(4.dp))
+            if (dump) link("🧠 It's Sunday: time for a brain dump ›") { vm.selectTab(app.myjournal.Tab.Plan) }
+            if (review) link("🗓 Month review for ${vm.reviewMonth.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())} is ready ›") {
+                vm.selectTab(app.myjournal.Tab.Plan)
+            }
+        }
+        // On wide screens the plan and the week's focus sit side by side.
+        @Composable fun planPart() {
+            label("PLAN · ${planned.count { it.done }}/${planned.size} done")
+            planned.forEach { p ->
+                key(p.id) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .toggleable(p.done, role = Role.Checkbox) { vm.toggleItem(p.id) }
+                            .defaultMinSize(minHeight = 40.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(if (p.done) "☑" else "☐", color = if (p.done) t.accent else t.muted, fontSize = 18.sp)
+                        Text(
+                            p.text, Modifier.padding(start = 8.dp), color = if (p.done) t.muted else t.text, fontSize = 14.sp,
+                            textDecoration = if (p.done) TextDecoration.LineThrough else null,
+                        )
+                    }
+                }
+            }
+        }
+        @Composable fun focusPart() {
+            label("THIS WEEK'S FOCUS")
+            if (note.isNotBlank()) Text("🎯 $note", color = t.text, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
+            goals.forEach { g ->
+                key(g.id) {
+                    val v = Logic.goalValue(j, g, vm.today)
+                    SpacedRow(Modifier.padding(vertical = 2.dp)) {
+                        Text(g.label, Modifier.width(150.dp), color = t.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        ProgressBar((v.toFloat() / g.target).coerceAtMost(1f), Modifier.weight(1f))
+                        Muted("$v/${g.target}")
+                        JButton("+", textSize = 18.sp, description = "Increase ${g.label}") { vm.bump(g, 1) }
+                    }
+                }
+            }
+            if (goals.isEmpty()) link("📌 Pick this week's focus goals ›") { vm.selectTab(app.myjournal.Tab.Goals) }
+        }
+        val hasPlan = planned.isNotEmpty()
+        val hasFocus = goals.isNotEmpty() || note.isNotBlank()
+        if (wide && hasPlan && hasFocus) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.weight(1f)) { planPart() }
+            Column(Modifier.weight(1f)) { focusPart() }
+        } else {
+            if (hasPlan) planPart()
+            if (hasFocus) focusPart() else link("📌 Pick this week's focus goals ›") { vm.selectTab(app.myjournal.Tab.Goals) }
+        }
+        if (tight.isNotEmpty()) {
+            label("RUNNING SHORT")
+            tight.forEach {
+                val days = if (it.daysLeft == 1) "last day" else "${it.daysLeft} days left"
+                Text("⏳ ${it.habit.title}: ${it.count}/${it.habit.target} this week, $days", color = t.text, fontSize = 14.sp)
+            }
         }
     }
 }
@@ -260,14 +327,33 @@ private fun HabitList(vm: JournalViewModel) {
                     exit = shrinkVertically(tween(260, delayMillis = 450)) + fadeOut(tween(200, delayMillis = 450)),
                 ) {
                     Column {
+                        // Ticked habits fold into a "✓ n done" line; tapping it shows them again.
+                        val showKey = "${vm.viewed.key()}|${cat.key}|done"
+                        val showDone = vm.areaOpen[showKey] ?: false
                         hs.forEach { h ->
                             key(h.id) {
-                                HabitRow(
-                                    h, Color(cat.color), h.id in entry.habits, Logic.weekCount(j, h.id, vm.viewed),
-                                    Logic.streak(j, h, vm.viewed),
-                                ) { vm.toggleHabit(h.id) }
+                                val ticked = h.id in entry.habits
+                                AnimatedVisibility(
+                                    !ticked || showDone,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically(tween(260, delayMillis = 450)) + fadeOut(tween(200, delayMillis = 450)),
+                                ) {
+                                    HabitRow(
+                                        h, Color(cat.color), ticked, Logic.weekCount(j, h.id, vm.viewed),
+                                        Logic.streak(j, h, vm.viewed),
+                                    ) { vm.toggleHabit(h.id) }
+                                }
                             }
                         }
+                        if (doneCount > 0) Text(
+                            if (showDone) "Hide done" else "✓ $doneCount done · show",
+                            Modifier
+                                .padding(bottom = 6.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(role = Role.Button) { vm.setAreaOpen(cat.key + "|done", !showDone) }
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            color = LocalJournalTheme.current.muted, fontSize = 12.sp,
+                        )
                     }
                 }
             }
@@ -454,25 +540,6 @@ fun DeleteButton(vm: JournalViewModel, id: String, onDelete: () -> Unit) {
     }) { armed ->
         if (armed) JButton("Sure?", filled = true, description = "Confirm delete", onClick = onDelete)
         else JButton("✕", description = "Delete") { vm.armDelete(id) }
-    }
-}
-
-/** The goals pinned for this week, with their counters, or a hint on how to pin some. */
-@Composable
-private fun FocusCard(vm: JournalViewModel) {
-    val goals = vm.focusGoals()
-    JCard(Modifier.animateContentSize()) {
-        SpacedRow {
-            Heading("This week's focus", Modifier.weight(1f))
-            if (goals.isNotEmpty()) Muted("${goals.size}/3")
-        }
-        Spacer(Modifier.height(8.dp))
-        if (goals.isEmpty()) {
-            Muted("Pin up to 3 goals to work on this week: open a goal's details on the Goals tab and tap 📌.")
-            Spacer(Modifier.height(8.dp))
-            JButton("Choose goals") { vm.selectTab(app.myjournal.Tab.Goals) }
-        }
-        goals.forEach { g -> key(g.id) { GoalCounter(vm, g, details = false) } }
     }
 }
 

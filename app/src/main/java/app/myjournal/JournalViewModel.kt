@@ -422,6 +422,18 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
     /** Unfinished plans from earlier days move to today, remembering the day they were first planned for. */
     private fun carryOver() {
         val t = today.key()
+        // To-dos ticked before today clear away; ones ticked before this existed get today's date first.
+        if (journal.todos.any { it.done && it.date < t }) {
+            journal = journal.copy(todos = journal.todos.mapNotNull {
+                when {
+                    !it.done -> it
+                    it.date.isEmpty() -> it.copy(date = t)
+                    it.date < t -> null
+                    else -> it
+                }
+            })
+            save()
+        }
         if (journal.plans.none { !it.done && it.date < t }) return
         journal = journal.copy(plans = journal.plans.map {
             if (!it.done && it.date < t) it.copy(date = t, from = it.from.ifEmpty { it.date }) else it
@@ -431,10 +443,18 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
     private fun editItems(f: (PlanItem) -> PlanItem?) {
         journal = journal.copy(todos = journal.todos.mapNotNull(f), plans = journal.plans.mapNotNull(f)); save()
     }
-    /** Ticking an item linked to a goal adds a step to the goal; unticking takes it back. */
+    /**
+     * Ticking an item linked to a goal adds a step to the goal; unticking takes it back.
+     * A to-do remembers the day it was ticked in its date, so it can clear away the next day.
+     */
     fun toggleItem(id: String) {
         val item = (journal.todos + journal.plans).firstOrNull { it.id == id } ?: return
-        editItems { if (it.id == id) it.copy(done = !it.done) else it }
+        val isTodo = journal.todos.any { it.id == id }
+        editItems {
+            if (it.id != id) it
+            else if (isTodo) it.copy(done = !it.done, date = if (it.done) "" else today.key())
+            else it.copy(done = !it.done)
+        }
         journal.goals.firstOrNull { it.id == item.goal }?.let { bump(it, if (item.done) -1 else 1) }
     }
     fun deleteItem(id: String) { armed = ""; editItems { if (it.id == id) null else it } }
@@ -450,6 +470,15 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         LinkedHashMap(this).apply { put(k, (get(k) ?: emptyMap()) + (p to v)) }
 
     fun clearDoneTodos() { journal = journal.copy(todos = journal.todos.filterNot { it.done }); save() }
+
+    /** Sunday is brain dump day. */
+    val dumpDay: Boolean get() = today.dayOfWeek == java.time.DayOfWeek.SUNDAY
+    /** The month review is due in the last 3 days of a month and the first 3 of the next. */
+    val reviewTime: Boolean get() = today.dayOfMonth <= 3 || today.lengthOfMonth() - today.dayOfMonth <= 2
+    val reviewMonth: java.time.YearMonth
+        get() = java.time.YearMonth.from(today).let { if (today.dayOfMonth <= 3) it.minusMonths(1) else it }
+    val dumpPending: Boolean get() = dumpDay && journal.brainDumps[weekKey(today)].orEmpty().values.none { it.isNotBlank() }
+    val reviewPending: Boolean get() = reviewTime && journal.monthReviews[reviewMonth.toString()].orEmpty().values.none { it.isNotBlank() }
 
     // ---- weekly review and weight settings -------------------------------
 

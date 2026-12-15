@@ -110,6 +110,7 @@ private fun BrainDumpCard(vm: JournalViewModel) {
         prompts = Prompts.brainDump, answers = answers,
         onBack = { back++ }, onForward = if (back > 0) ({ back-- }) else null,
         onAnswer = { p, v -> vm.setBrainDump(week, p, v) }, toTodos = vm,
+        icon = "🧠", due = vm.dumpDay,
     )
 }
 
@@ -132,6 +133,7 @@ private fun MonthReviewCard(vm: JournalViewModel) {
         prompts = Prompts.monthReview, answers = vm.journal.monthReviews[key].orEmpty(),
         onBack = { back++ }, onForward = if (back > 0) ({ back-- }) else null,
         onAnswer = { p, v -> vm.setMonthReview(key, p, v) },
+        icon = "🗓", due = vm.reviewTime,
     )
 }
 
@@ -169,14 +171,27 @@ private fun PromptCard(
     onBack: () -> Unit, onForward: (() -> Unit)?,
     onAnswer: (String, String) -> Unit,
     toTodos: JournalViewModel? = null,
+    icon: String = "",
+    /** Open by itself when due; otherwise folded to one line until tapped. */
+    due: Boolean = false,
 ) {
     val t = LocalJournalTheme.current
     val done = prompts.count { answers[it.id].orEmpty().isNotBlank() }
+    var open by rememberSaveable(title, due) { mutableStateOf(due) }
+    val turn by animateFloatAsState(if (open) 90f else 0f, label = "fold")
     JCard(Modifier.animateContentSize()) {
-        SpacedRow {
-            Heading(title, Modifier.weight(1f))
-            Muted("$done/${prompts.size}")
+        SpacedRow(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(t.radius.coerceAtLeast(6.dp)))
+                .clickable(role = Role.Button, onClickLabel = if (open) "Fold" else "Open") { open = !open }
+                .defaultMinSize(minHeight = 44.dp),
+        ) {
+            Text("›", Modifier.graphicsLayer { rotationZ = turn }, color = t.muted, fontSize = 20.sp)
+            Heading("$icon $title".trim(), Modifier.weight(1f))
+            Muted(if (open) "$done/${prompts.size}" else "$done of ${prompts.size} answered")
         }
+        if (!open) return@JCard
         Spacer(Modifier.height(6.dp))
         SpacedRow {
             JButton("‹", description = "Earlier", textSize = 20.sp, onClick = onBack)
@@ -213,7 +228,7 @@ private fun TodoCard(vm: JournalViewModel) {
         Spacer(Modifier.height(10.dp))
         if (items.isEmpty()) Muted("Nothing to do. Nice.")
         (open + done).forEach { key(it.id) { ItemRow(vm, it) } }
-        if (done.isNotEmpty()) JButton("Clear ${done.size} done", Modifier.padding(top = 4.dp)) { vm.clearDoneTodos() }
+        if (done.isNotEmpty()) Muted("Ticked to-dos clear away tomorrow.", Modifier.padding(top = 4.dp))
     }
 }
 

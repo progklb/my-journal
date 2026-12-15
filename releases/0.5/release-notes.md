@@ -20,6 +20,14 @@ and keeps your data.
 - **The habit grid fills in from the left.** Week now shows this Monday to Sunday and Month shows the 1st to the
   end of the month, so each day stays in its place and the grid fills in left to right. Today is outlined,
   days still to come are faint, and the stats count only the days so far.
+- **Today at a glance.** One card at the top of Today brings together the day's plan (tick items off right
+  there), this week's focus goals with a + for each, and any reminders: brain dump, month review, and habits running
+  short this week. With nothing to show, it shrinks to a single "📌 Pick this week's focus goals" link.
+- **Finished habits fold away.** Ticked habits tuck into a "✓ 2 done · show" line in their area, so the list gets
+  shorter through the day.
+- **A tidier Plan page.** The brain dump and month review fold to one line ("1 of 4 answered") until they're due:
+  the brain dump opens by itself on Sundays, and the month review at the end and start of a month. Tap to open
+  them any time. Ticked to-dos now clear away by themselves the next day, so the "Clear done" button is gone.
 - **Journal first on Today.** The journal box now sits at the top of "How was today?", above the mood
   colours and weight.
 
@@ -42,6 +50,14 @@ Saved in [`screenshots/`](screenshots/), using sample data.
 **The habit grid for December, filling in from the 1st**
 
 ![Habit grid for the month, with today outlined](screenshots/tablet-habit-grid-month.png)
+
+**Today at a glance, with a finished habit folded away**
+
+![Today at a glance with plan and focus side by side](screenshots/tablet-today-at-a-glance.png)
+
+**Plan with the brain dump and month review folded**
+
+![Plan page with folded brain dump and month review](screenshots/tablet-plan-folded.png)
 
 **Editing a whole section**
 
