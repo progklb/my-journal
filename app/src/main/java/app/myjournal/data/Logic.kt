@@ -124,6 +124,19 @@ object Logic {
 
     fun goalValue(j: Journal, g: Goal, today: LocalDate) = j.counters[goalKey(g, today)] ?: 0L
 
+    /** "m", "y", "y:2027" or "q:2027-Q2" as a period and due. */
+    fun parseWhen(w: String): Pair<String, String> = when {
+        w == "m" -> "m" to ""
+        w == "y" -> "y" to ""
+        w.startsWith("y:") -> "y" to w.drop(2)
+        else -> "q" to w.drop(2)
+    }
+    fun whenOf(g: Goal): String = when {
+        g.monthly -> "m"
+        g.due.isEmpty() -> "y"
+        else -> g.period + ":" + g.due
+    }
+
     data class Past(val label: String, val value: Long, val hit: Boolean)
 
     /**

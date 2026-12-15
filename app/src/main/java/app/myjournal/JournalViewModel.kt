@@ -219,10 +219,41 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun setGoalDue(id: String, due: String) = editGoal(id) { it.copy(due = due) }
     fun defaultDue(p: String) = when (p) { "q" -> Logic.quarterKey(today); "y" -> today.year.toString(); else -> "" }
-    fun addGoal(l: String, t: Long, p: String, due: String) {
-        if (l.isBlank()) return
+    /** Returns the new goal's id, or null when the name is blank. */
+    fun addGoal(l: String, t: Long, p: String, due: String): String? {
+        if (l.isBlank()) return null
         val n = t.coerceAtLeast(1)
-        updateGoals { it.add(Goal(Logic.newId("g"), l.trim(), n, p, Goal.stepFor(n), if (p == "m") "" else due)) }
+        val id = Logic.newId("g")
+        updateGoals { it.add(Goal(id, l.trim(), n, p, Goal.stepFor(n), if (p == "m") "" else due)) }
+        return id
+    }
+
+    /** New goal with its why, steps (one per line) and an optional pin for this week. */
+    fun addGoalWithDetails(l: String, t: Long, p: String, due: String, why: String, steps: String, focus: Boolean): String? {
+        val id = addGoal(l, t, p, due) ?: return null
+        val list = steps.lines().map { it.trim().trimStart('-', '*', '•', ' ') }.filter { it.isNotEmpty() }
+        if (why.isNotBlank() || list.isNotEmpty()) editExtra(id) {
+            app.myjournal.data.GoalExtra(why.trim(), list.mapIndexed { i, s -> PlanItem(Logic.newId("s") + i, s) })
+        }
+        if (focus) toggleFocus(id)
+        return id
+    }
+
+    /**
+     * Moves a goal to another period ("m", "y", "y:2027" or "q:2027-Q2"). Progress so far
+     * moves with it, unless the new period already has some.
+     */
+    fun moveGoal(id: String, w: String) {
+        val g = journal.goals.firstOrNull { it.id == id } ?: return
+        val (p, d) = Logic.parseWhen(w)
+        val moved = g.copy(period = p, due = d)
+        if (moved == g) return
+        val from = Logic.goalKey(g, today)
+        val to = Logic.goalKey(moved, today)
+        val c = LinkedHashMap(journal.counters)
+        if ((c[to] ?: 0L) == 0L && (c[from] ?: 0L) > 0L) { c[to] = c.remove(from)!! }
+        journal = journal.copy(counters = c)
+        editGoal(id) { moved }
     }
     // ---- why, steps and weekly focus ----------------------------------------
 

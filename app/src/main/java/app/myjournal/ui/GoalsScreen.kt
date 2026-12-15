@@ -211,7 +211,20 @@ private fun AddGoalForm(vm: JournalViewModel, preset: String, modifier: Modifier
     var name by rememberSaveable(preset) { mutableStateOf("") }
     var target by rememberSaveable(preset) { mutableStateOf("1") }
     var due by rememberSaveable(preset) { mutableStateOf(preset) }
+    var more by rememberSaveable(preset) { mutableStateOf(false) }
+    var why by rememberSaveable(preset) { mutableStateOf("") }
+    var steps by rememberSaveable(preset) { mutableStateOf("") }
+    var focus by rememberSaveable(preset) { mutableStateOf(false) }
     val opts = whenOptions(vm.today).let { if (due in it) it else listOf(due) + it }
+    val full = vm.journal.focus[vm.focusWeek].orEmpty().size >= 3
+    fun add() {
+        if (name.isBlank()) return
+        val (p, d) = Logic.parseWhen(due)
+        vm.addGoalWithDetails(name, target.toLongOrNull() ?: 1, p, d, why, steps, focus && !full)
+        vm.toast = "Added “${name.trim()}”, ${whenLabel(due)}."
+        name = ""; target = "1"; why = ""; steps = ""; focus = false; more = false
+        onDone()
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         JTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = "Goal name, e.g. Run a half marathon")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -220,19 +233,16 @@ private fun AddGoalForm(vm: JournalViewModel, preset: String, modifier: Modifier
                 label = "Target", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
             Picker(due, opts, ::whenLabel, Modifier.align(Alignment.CenterVertically), description = "When it's due") { due = it }
-            JButton("Add", Modifier.align(Alignment.CenterVertically), filled = true) {
-                if (name.isNotBlank()) {
-                    val (p, d) = when {
-                        due == "m" -> "m" to ""
-                        due == "y" -> "y" to ""
-                        due.startsWith("y:") -> "y" to due.drop(2)
-                        else -> "q" to due.drop(2)
-                    }
-                    vm.addGoal(name, target.toLongOrNull() ?: 1, p, d)
-                    vm.toast = "Added “${name.trim()}”, ${whenLabel(due)}."
-                    name = ""; target = "1"
-                    onDone()
-                }
+            JButton(if (more) "▾ Why, steps, focus" else "▸ Why, steps, focus", Modifier.align(Alignment.CenterVertically)) { more = !more }
+            JButton("Add", Modifier.align(Alignment.CenterVertically), filled = true) { add() }
+        }
+        AnimatedVisibility(more, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                JTextField(why, { why = it }, Modifier.fillMaxWidth(), placeholder = "Why does this goal matter to you?", singleLine = false)
+                JTextField(steps, { steps = it }, Modifier.fillMaxWidth(), placeholder = "Steps, one per line (optional)", singleLine = false, minLines = 3)
+                JButton(
+                    if (focus) "📌 Focusing on it this week ✓" else "📌 Focus on it this week", filled = focus,
+                ) { if (full && !focus) vm.toast = "You already have 3 goals in this week's focus." else focus = !focus }
             }
         }
     }
@@ -390,7 +400,18 @@ private fun GoalDetails(vm: JournalViewModel, g: Goal, extra: GoalExtra, pinned:
             )
             JButton("Add") { add() }
         }
-        JButton(if (pinned) "📌 Unpin from this week" else "📌 Focus on this week", filled = !pinned) { vm.toggleFocus(g.id) }
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            JButton(if (pinned) "📌 Unpin from this week" else "📌 Focus on this week", filled = !pinned) { vm.toggleFocus(g.id) }
+            // Move to another month, year or quarter; progress so far goes with it.
+            val w = Logic.whenOf(g)
+            SpacedRow(gap = 6.dp) {
+                Muted("Due")
+                Picker(w, whenOptions(vm.today).let { if (w in it) it else listOf(w) + it }, ::whenLabel, description = "Move to another year or quarter") {
+                    vm.moveGoal(g.id, it); vm.toast = "“${g.label}” is now due ${whenLabel(it)}."
+                }
+            }
+        }
     }
 }
 
